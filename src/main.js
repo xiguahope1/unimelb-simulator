@@ -11,6 +11,7 @@ import { paintGround } from './ground.js';
 import { buildBuildings } from './buildings.js';
 import { buildTrees } from './trees.js';
 import { buildStreets } from './streets.js';
+import { buildTrams } from './trams.js';
 import { buildLawn } from './lawn.js';
 import { createSunlight } from './sunlight.js';
 import { buildSky } from './sky.js';
@@ -107,7 +108,8 @@ async function main() {
   bar(0.72, 'Campus paths, lamps and street fixtures'); await tick();
   const streets = buildStreets(data, field, buildings);
   const night = buildNight(streets.lamps, field);
-  scene.add(streets.group, night.group);
+  const trams = buildTrams(data, field);
+  scene.add(streets.group, night.group, trams.group);
 
   bar(0.8, 'Trees and sky'); await tick();
   const trees = buildTrees(data, heightAt, buildings, ground);
@@ -148,7 +150,10 @@ async function main() {
     ['Wilson Hall', /^Wilson Hall/], ['Student Pavilion', /^Student Pavilion/], ['University Oval', /^University Oval$/],
     ['Grainger Museum', /^Grainger Museum/], ['Ian Potter Museum', /Potter Museum/],
     ['Trinity College', /^Leeper$/], ['Melbourne Connect', /^Melbourne Connect$/], ['The Spot', /^The Spot/],
-    ['Argyle Square', /^Argyle Square$/],
+    ['Argyle Square', /^Argyle Square$/], ['Lincoln Square', /^Lincoln Square$/],
+    ['University Square', /^University Square$/], ['North Lawn', /^North Lawn$/],
+    ['Carlton Gardens', /^Carlton Gardens$/],
+    ['Macarthur Square', /^Macarthur Square$/], ['Melbourne Business School', /^Melbourne Business School/],
   ]) {
     const b = buildings.records.find(r => (r.offset ?? 0) < 0.25 && re.test(r.name || ''));
     if (b) {
@@ -158,8 +163,15 @@ async function main() {
       stops.push({ name: label, x, z, yaw: Math.atan2(x - cx, z - cz) });
       continue;
     }
-    const a = data.areas.find(a => re.test(a.name || ''));
-    if (a) { const r = toPts(a.rings[0]); stops.push({ name: label, x: r.reduce((s, p) => s + p[0], 0) / r.length, z: r.reduce((s, p) => s + p[1], 0) / r.length, yaw: 0 }); }
+    const matchingAreas = data.areas.filter(a => re.test(a.name || ''));
+    for (const a of matchingAreas) {
+      const ring = toPts(a.rings[0]);
+      const x = ring.reduce((sum, p) => sum + p[0], 0) / ring.length;
+      const z = ring.reduce((sum, p) => sum + p[1], 0) / ring.length;
+      if (!(x >= field.x0 && x <= field.x0 + field.W && z >= field.z0 && z <= field.z0 + field.D)) continue;
+      stops.push({ name: label, x, z, yaw: 0, openArea: true });
+      break;
+    }
   }
   if (parkville) {
     stops.forEach((stop, i) => $('destination').add(new Option(stop.name, String(i))));
@@ -194,7 +206,12 @@ async function main() {
     if (t - placeAt < 250) return; placeAt = t;
     const p = player.pos, b = buildings.grid.at(p.x, p.z).find(b => b.name && inside(b.rings, p.x, p.z));
     const closeToStop = lastStop && Math.hypot(p.x - lastStop.x, p.z - lastStop.z) < 14;
-    const here = (closeToStop && lastStop.name) || b?.name || named.find(a => inside(a.rings, p.x, p.z))?.name || '';
+    const nearby = stops
+      .map(stop => [stop, Math.hypot(p.x - stop.x, p.z - stop.z)])
+      .filter(([stop, distance]) => distance < (stop.openArea ? 70 : 25))
+      .sort((a, b) => a[1] - b[1])[0]?.[0];
+    const areaHere = named.find(a => inside(a.rings, p.x, p.z))?.name;
+    const here = (closeToStop && lastStop.name) || b?.name || areaHere || nearby?.name || '';
     if ($('place').textContent !== here) $('place').textContent = here;
     const clock = daytime.clock();
     if ($('clock').textContent !== clock) $('clock').textContent = clock;
@@ -213,6 +230,7 @@ async function main() {
   const focus = new THREE.Vector3();
   const frame = dt => {
     daytime.update(dt);
+    trams.update(dt);
     player.update(dt);
     const fc = window.toolkit?.freeCam; // debug: a free camera { pos: [x, y, z], at: [x, y, z] }
     if (fc) { camera.position.set(...fc.pos); camera.lookAt(...fc.at); }

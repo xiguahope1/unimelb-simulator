@@ -44,6 +44,32 @@ export function createMinimap(el, { data, field, groundCanvas, stops }) {
         ctx.fillStyle = '#0d2b45'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = s * 0.008; ctx.stroke();
       }
       ctx.restore();
+      // Keep nearby labels upright and omit labels that collide with one another.
+      ctx.save();
+      ctx.beginPath(); ctx.arc(r, r, r, 0, Math.PI * 2); ctx.clip();
+      const fontSize = Math.max(9, Math.round(s * 0.067));
+      ctx.font = `600 ${fontSize}px system-ui, sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineWidth = Math.max(2, s * 0.018);
+      ctx.strokeStyle = 'rgba(14,23,26,.86)'; ctx.fillStyle = '#fff';
+      const cos = Math.cos(camYaw), sin = Math.sin(camYaw);
+      const labels = [];
+      const closest = stops.map(stop => ({ stop, distance: Math.hypot(stop.x - pos.x, stop.z - pos.z) }))
+        .filter(item => item.distance < VIEW * 0.8)
+        .sort((a, b) => a.distance - b.distance);
+      for (const { stop } of closest) {
+        const dx = (stop.x - pos.x) * k, dz = (stop.z - pos.z) * k;
+        const x = r + dx * cos - dz * sin;
+        const y = r + dx * sin + dz * cos - fontSize;
+        const text = stop.name.replace('Melbourne School of Design (MSD)', 'MSD');
+        const width = ctx.measureText(text).width + 4;
+        if (Math.hypot(Math.abs(x - r) + width / 2, Math.abs(y - r) + fontSize / 2) > r - 3) continue;
+        if (Math.abs(x - r) < width / 2 + s * 0.045 && Math.abs(y - r) < fontSize) continue;
+        if (labels.some(label => Math.abs(x - label.x) < (width + label.width) / 2 && Math.abs(y - label.y) < fontSize + 2)) continue;
+        ctx.strokeText(text, x, y); ctx.fillText(text, x, y);
+        labels.push({ x, y, width });
+      }
+      ctx.restore();
       // player arrow, always pointing up
       ctx.save(); ctx.translate(r, r);
       ctx.beginPath(); ctx.moveTo(0, -s * 0.055); ctx.lineTo(s * 0.04, s * 0.04); ctx.lineTo(0, s * 0.018); ctx.lineTo(-s * 0.04, s * 0.04); ctx.closePath();
