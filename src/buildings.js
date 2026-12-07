@@ -63,14 +63,17 @@ function walls(B, r, y0, y1, base, top, col, kind, style) {
     const count = Math.max(0, Math.floor((L - 1) / bay)), o = (L - count * bay) / 2, st = [style[0], style[1], bay, count * bay];
     const v0 = y0 - base, v1 = y1 - base;
     B.quad([[a[0], y0, a[1]], [-o, v0]], [[b[0], y0, b[1]], [L - o, v0]], [[b[0], y1, b[1]], [L - o, v1]], [[a[0], y1, a[1]], [-o, v1]],
-      outward(a, b), col, [top, kind], st);
+      outward(a, b), col, [top, kind === 1 ? kind + hash(`${a[0]},${a[1]}`) * 0.49 : kind], st);
   }
 }
 
-function cap(B, rings, y, col) {
+function cap(B, rings, y, col, down = false) {
   const V = THREE.Vector2, contour = rings[0].map(p => new V(p[0], p[1])), holes = rings.slice(1).map(r => r.map(p => new V(p[0], p[1])));
   const all = [contour, ...holes].flat();
-  for (const f of THREE.ShapeUtils.triangulateShape(contour, holes)) B.tri(f.map(i => [[all[i].x, y, all[i].y]]), [0, 1, 0], col);
+  for (const triangle of THREE.ShapeUtils.triangulateShape(contour, holes)) {
+    const face = down ? triangle.reverse() : triangle;
+    B.tri(face.map(i => [[all[i].x, y, all[i].y]]), [0, down ? -1 : 1, 0], col);
+  }
 }
 
 // Minimum-area rectangle over the convex hull edges: [cx, cz, ux, uz (long axis), L, W].
@@ -220,6 +223,7 @@ export function buildBuildings(data, heightAt, skip = new Set(), plain = () => f
       const roof = rgb(palette.roof);
       if (b.caps) {
         for (const face of b.caps) cap(B, face.map(toPts), top, roof);
+        for (const face of b.soffits || []) cap(B, face.map(toPts), base, wall, true);
       } else cap(B, rings, top, roof);
     }
   }
@@ -261,14 +265,17 @@ function buildingMaterial() {
             col *= 1.0 - 0.08 * detail * step(0.5, fl) * (1.0 - smoothstep(0.05, 0.05 + fw, abs(fy - 0.06))); // floor lines
             float wh = fh * 0.52, cx = (fract(u / bay) - 0.5) * bay;
             vec2 q = abs(vec2(cx, fy - fh * 0.3 - wh * 0.5)) - vec2(ww, wh) * 0.5;
-            float d = max(q.x, q.y), on = step(0.0, u) * step(u, span) * step(0.6, v) * step(v, top - 0.9);
+            float d = max(q.x, q.y);
+            float on = smoothstep(-fw, fw, min(u, span - u))
+              * smoothstep(-fw, fw, min(v - 0.6, top - 0.9 - v)) * step(0.01, span);
             float glass = (1.0 - smoothstep(-fw, fw, d)) * on, frame = (1.0 - smoothstep(-fw, fw, d - 0.1)) * on - glass;
             vec3 g = mix(uGlass, uSkyMid, 0.3 * pow(1.0 - abs(dot(n, normalize(cameraPosition - vWorld))), 2.0));
             vec3 near = mix(mix(col, uTrim, frame), g, glass);
             vec3 far = mix(col, uGlass, on * ww * wh / (bay * fh) * 0.8);  // the average a distant facade reads as
             col = mix(far, near, detail);
             if (uNight > 0.01) { // lit rooms: about half the windows, warm or cool, some dimmer
-              vec3 cell = vec3(floor(u / bay), fl, dot(floor(n.xz * 4.0 + 0.5), vec2(17.0, 31.0)) + floor(vWorld.x * 0.04) * 7.0 + floor(vWorld.z * 0.04) * 13.0);
+              // One seed per wall and bay. A window keeps the same light across its entire surface.
+              vec3 cell = vec3(floor(u / bay), fl, floor(fract(kind) * 4096.0 + 0.5));
               float r = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
               float r2 = fract(r * 91.7);
               vec3 room = mix(vec3(1.0, 0.72, 0.40), vec3(0.85, 0.92, 1.0), step(0.78, r2)) * mix(0.55, 1.25, fract(r * 17.3));

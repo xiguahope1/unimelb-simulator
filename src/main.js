@@ -8,12 +8,12 @@
 import * as THREE from 'three';
 import { makeHeightField, buildTerrain } from './terrain.js';
 import { paintGround } from './ground.js';
-import { buildBuildings } from './buildings.js?v=3';
+import { buildBuildings } from './buildings.js?v=5';
 import { buildTrees } from './trees.js';
 import { buildStreets } from './streets.js';
 import { buildTrams } from './trams.js?v=4';
 import { buildLawn } from './lawn.js';
-import { createSunlight } from './sunlight.js';
+import { createSunlight } from './sunlight.js?v=5';
 import { buildSky } from './sky.js';
 import { buildNight } from './night.js';
 import { createDaytime, PRESETS } from './daytime.js';
@@ -23,7 +23,7 @@ import { createPlaceDirectory } from './places.js';
 import { createPlayer } from './player.js';
 import { installDebug } from './debug.js';
 import { U } from './look.js';
-import { LANDMARKS, facadeFor, buildLandmarks } from './landmarks/index.js?v=3';
+import { LANDMARKS, facadeFor, buildLandmarks } from './landmarks/index.js?v=5';
 import { toPts, inside, area } from './geom.js';
 
 const $ = id => document.getElementById(id);

@@ -75,7 +75,7 @@ float sunlight(vec3 p, vec3 n) {
   float lit = 0.0;
   for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) {
     float blocker = texture2D(uSunDepth, uv.xy + vec2(float(x), float(y)) * uSunTexel * 1.25).r;
-    lit += step(uv.z - 0.00042, blocker);
+    lit += smoothstep(-0.00042, 0.00019, blocker - uv.z + 0.00065);
   }
   vec2 edge = abs(uv.xy - 0.5);
   return mix(0.20 + 0.80 * lit / 9.0, 1.0, smoothstep(0.44, 0.50, max(edge.x, edge.y)));

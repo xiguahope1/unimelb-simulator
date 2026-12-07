@@ -14,12 +14,21 @@ export function createSunlight(renderer, scene, casters) {
   for (const group of casters) group.traverse(o => { if (o.isMesh) o.layers.enable(1); });
   const material = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
   const centre = new THREE.Vector3(-38, 2, -18), lastDir = new THREE.Vector3(), lastCentre = new THREE.Vector3(1e9, 0, 0);
+  const right = new THREE.Vector3(), up = new THREE.Vector3();
+  const texel = (light.right - light.left) / size;
   let lastTime = -1e9;
 
   function capture(focus) {
     centre.set(Math.round(focus.x / 10) * 10, focus.y, Math.round(focus.z / 10) * 10);
     light.position.copy(centre).addScaledVector(U.uSunDir.value, 275);
     light.lookAt(centre);
+    light.updateMatrixWorld();
+    // Keep the depth texture aligned to the same world-space texels when it recentres.
+    right.setFromMatrixColumn(light.matrixWorld, 0);
+    up.setFromMatrixColumn(light.matrixWorld, 1);
+    const x = light.position.dot(right), y = light.position.dot(up);
+    light.position.addScaledVector(right, Math.round(x / texel) * texel - x);
+    light.position.addScaledVector(up, Math.round(y / texel) * texel - y);
     light.updateMatrixWorld();
     const previousTarget = renderer.getRenderTarget(), previousMaterial = scene.overrideMaterial;
     try {
