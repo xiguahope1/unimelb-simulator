@@ -6,6 +6,9 @@ import { paint, solidMaterial } from './look.js';
 const TRAFFIC_STREETS = new Set(['Grattan Street', 'Leicester Street', 'Bouverie Street',
   'Drummond Street', 'Faraday Street', 'Pelham Street']);
 const CLOTHES = ['#39576d', '#8d5348', '#677d52', '#4f4368', '#c49c64', '#656360'];
+const PEDESTRIAN_LIMIT = 140;
+const PEDESTRIAN_RENDER_RADIUS = 105;
+const BUSY_AREAS = [[276, 18], [-30, -55], [-54, 63], [95, -102], [65, -290]];
 const CAR_COLOURS = ['#d9dedf', '#5a7890', '#8f4742', '#414a50', '#bbae94'];
 
 function makeRoute(flat, minimum, valid) {
@@ -47,13 +50,16 @@ export function buildStreetLife(data, directory, field, buildings) {
     if (path.k !== 'path') continue;
     const [x, z] = path.p;
     if (Math.hypot(x - 35, z + 20) > 420) continue;
-    const route = makeRoute(path.p, 18, (px, pz) => onMap(px, pz) && walkable(px, pz));
-    if (route) paths.push({ x, z, route, order: random() });
+    const route = makeRoute(path.p, 12, (px, pz) => onMap(px, pz) && walkable(px, pz));
+    if (route) {
+      const busy = BUSY_AREAS.some(([px, pz]) => Math.hypot(x - px, z - pz) < 95);
+      paths.push({ x, z, route, busy, order: random() - (busy ? .45 : 0) });
+    }
   }
-  for (const { x, z, route } of paths.sort((a, b) => a.order - b.order)) {
-    if (actors.length >= 40) break;
+  for (const { x, z, route, busy } of paths.sort((a, b) => a.order - b.order)) {
+    if (actors.length >= PEDESTRIAN_LIMIT) break;
     const cell = `${Math.floor(x / 75)},${Math.floor(z / 75)}`;
-    if ((areas.get(cell) || 0) >= 2) continue;
+    if ((areas.get(cell) || 0) >= (busy ? 8 : 3)) continue;
     areas.set(cell, (areas.get(cell) || 0) + 1);
     const person = new THREE.Group();
     const tint = CLOTHES[Math.floor(random() * CLOTHES.length)];
@@ -101,7 +107,7 @@ export function buildStreetLife(data, directory, field, buildings) {
     }
   }
 
-  function update(dt) {
+  function update(dt, cameraPosition) {
     for (const actor of actors) {
       const { mesh, route, limbs, speed } = actor;
       actor.cursor = (actor.cursor + dt * speed) % (route.length * 2);
@@ -117,6 +123,8 @@ export function buildStreetLife(data, directory, field, buildings) {
       mesh.position.set(x, field.heightAt(x, z) + .02, z);
       mesh.rotation.y = Math.atan2(-segment.dx * direction, -segment.dz * direction);
       if (!limbs) continue;
+      mesh.visible = !cameraPosition || Math.hypot(cameraPosition.x - x, cameraPosition.z - z) < PEDESTRIAN_RENDER_RADIUS;
+      if (!mesh.visible) continue;
       const swing = Math.sin(actor.cursor * Math.PI * 2 / 1.32) * .48;
       limbs[0].leg.rotation.x = limbs[1].arm.rotation.x = swing;
       limbs[1].leg.rotation.x = limbs[0].arm.rotation.x = -swing;

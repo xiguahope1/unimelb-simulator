@@ -35,10 +35,21 @@ export function createPlayer({ camera, dom, heightAt, buildings, streets, bounds
     new THREE.Vector3(.034, 1.537, -.093),
   );
   const body = new THREE.Mesh(mergeGeometries([
-    paint(new THREE.CylinderGeometry(0.19, 0.155, 0.56, 12).scale(1, 1, 0.62).translate(0, 1.115, 0), hoodie), // torso
+    paint(new THREE.CapsuleGeometry(.161, .29, 5, 14).scale(1.08, .95, .71).translate(0, 1.115, 0), hoodie), // torso
     paint(new THREE.CapsuleGeometry(0.085, 0.22, 4, 10).rotateZ(Math.PI / 2).scale(1, 1, 0.9).translate(0, 1.36, 0), hoodie), // shoulders
     paint(new THREE.CylinderGeometry(0.165, 0.16, 0.08, 12).scale(1, 1, 0.65).translate(0, 0.86, 0), cuff), // waistband
     paint(new THREE.CylinderGeometry(0.048, 0.055, 0.1, 8).translate(0, 1.45, 0), skin), // neck
+    ellipsoid(0, 1.378, .063, .145, .077, .100, cuff), // folded hood
+    ellipsoid(0, 1.002, -.102, .108, .064, .021, cuff),
+    ...[-1, 1].flatMap(side => [
+      paint(new THREE.BoxGeometry(.035, .36, .03).rotateX(-.1).translate(side * .1, 1.24, -.11), '#2e2e30'),
+      paint(new THREE.BoxGeometry(.009, .125, .010).rotateZ(side * .13)
+        .translate(side * .041, 1.288, -.108), '#ddd3bb'),
+    ]),
+    paint(new THREE.CapsuleGeometry(0.11, 0.2, 4, 10).scale(1.15, 1, 0.55).translate(0, 1.16, 0.15), '#3c4248'),  // daypack
+    paint(new THREE.BoxGeometry(0.16, 0.12, 0.03).translate(0, 1.07, 0.215), '#30353a'),                            // pack pocket
+  ]), mat);
+  const head = new THREE.Mesh(mergeGeometries([
     ellipsoid(0, faceY, 0, .101, .119, .109, skin),
     ellipsoid(0, 1.536, -.017, .077, .068, .086, skin), // cheeks and jaw
     paint(new THREE.SphereGeometry(.115, 20, 12, 0, Math.PI * 2, 0, 1.65)
@@ -46,13 +57,12 @@ export function createPlayer({ camera, dom, heightAt, buildings, streets, bounds
     ...[-1, 1].flatMap(side => [
       ellipsoid(side * .100, 1.579, .002, .021, .030, .015, skin),
       ellipsoid(side * .115, 1.580, -.005, .007, .015, .006, '#ab735a'),
-      ellipsoid(side * .041, 1.599, -.101, .024, .012, .009, '#f3ece2'),
-      ellipsoid(side * .039, 1.599, -.109, .009, .010, .005, '#3d3029'),
+      ellipsoid(side * .041, 1.599, -.101, .023, .014, .009, '#f3ece2'),
+      ellipsoid(side * .039, 1.599, -.109, .010, .011, .005, '#3d3029'),
       ellipsoid(side * .038, 1.603, -.113, .003, .003, .002, '#f7f4ea'),
       paint(new THREE.BoxGeometry(.045, .008, .008).rotateZ(side * -.09)
         .translate(side * .043, 1.625, -.101), hair),
       ellipsoid(side * .054, 1.566, -.088, .025, .016, .008, '#cc957b'),
-      paint(new THREE.BoxGeometry(.035, .36, .03).rotateX(-.1).translate(side * .1, 1.24, -.11), '#2e2e30'),
     ]),
     ellipsoid(0, 1.574, -.112, .019, .027, .018, skin),
     ellipsoid(0, 1.563, -.126, .019, .012, .013, '#d79c7a'),
@@ -61,9 +71,12 @@ export function createPlayer({ camera, dom, heightAt, buildings, streets, bounds
     ...[[-.050, 1.675, -.06, -.42], [-.003, 1.694, -.07, -.40], [.043, 1.695, -.06, -.34]]
       .map(([x, y, z, tilt]) => paint(new THREE.SphereGeometry(1, 10, 7)
         .scale(.049, .031, .057).rotateZ(tilt).translate(x, y, z), hair)),
-    paint(new THREE.CapsuleGeometry(0.11, 0.2, 4, 10).scale(1.15, 1, 0.55).translate(0, 1.16, 0.15), '#3c4248'),  // daypack
-    paint(new THREE.BoxGeometry(0.16, 0.12, 0.03).translate(0, 1.07, 0.215), '#30353a'),                            // pack pocket
   ]), mat);
+  const headPivot = new THREE.Group();
+  headPivot.position.y = 1.475;
+  headPivot.scale.set(1.19, 1.15, 1.12);
+  headPivot.add(head);
+  body.add(headPivot);
   const ponytail = new THREE.Mesh(mergeGeometries([
     ellipsoid(0, 1.632, .097, .060, .052, .042, hair),
     ellipsoid(0, 1.610, .132, .032, .028, .024, '#8a655c'),
@@ -88,10 +101,10 @@ export function createPlayer({ camera, dom, heightAt, buildings, streets, bounds
   const hairstyles = { ponytail, bun, curls, bob };
   for (const mesh of Object.values(hairstyles)) {
     mesh.visible = false;
-    body.add(mesh);
+    headPivot.add(mesh);
   }
 
-  const facePositions = body.geometry.attributes.position;
+  const facePositions = head.geometry.attributes.position;
   const jaw = [];
   for (let i = 0; i < facePositions.count; i++) {
     const y = facePositions.getY(i), z = facePositions.getZ(i);
@@ -100,6 +113,7 @@ export function createPlayer({ camera, dom, heightAt, buildings, streets, bounds
     jaw.push({ i, x: facePositions.getX(i), narrowing });
   }
 
+  for (const mesh of [head, ...Object.values(hairstyles)]) mesh.geometry.translate(0, -headPivot.position.y, 0);
   const arms = [-1, 1].map(side => {
     const arm = new THREE.Mesh(mergeGeometries([
       paint(new THREE.CapsuleGeometry(.051, .34, 4, 10).translate(0, -.202, 0), hoodie),
@@ -159,7 +173,7 @@ export function createPlayer({ camera, dom, heightAt, buildings, streets, bounds
     }
   }
   const dyeGroups = [];
-  for (const mesh of [body, ...Object.values(hairstyles), ...arms, ...legs.map(leg => leg.pants)]) {
+  for (const mesh of [body, head, ...Object.values(hairstyles), ...arms, ...legs.map(leg => leg.pants)]) {
     const attr = mesh.geometry.attributes.color, groups = new Map();
     const colour = new THREE.Color();
     for (let i = 0; i < attr.count; i++) {
@@ -480,6 +494,8 @@ export function createPlayer({ camera, dom, heightAt, buildings, streets, bounds
     arms.forEach((arm, i) => {
       arm.rotation.x = st.cycling ? .92 : (i === 0 ? armSwing : -armSwing) + (!st.ground ? .23 : 0);
     });
+    headPivot.rotation.y = st.portrait ? 0 : Math.atan2(Math.sin(st.camYaw - st.yaw), Math.cos(st.camYaw - st.yaw)) * .14;
+    headPivot.rotation.x = st.cycling ? .14 : -.045 * gait * Math.cos(st.phase * Math.PI * 2);
     body.rotation.x = lean;
     body.position.set(0, hipY - HIP_Y * Math.cos(lean), hipZ - HIP_Y * Math.sin(lean));
     legs.forEach((leg, i) => poseLeg(leg, hipY, hipZ, ...targets[i]));

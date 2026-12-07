@@ -11,7 +11,7 @@ import { paintGround } from './ground.js';
 import { buildBuildings } from './buildings.js?v=5';
 import { buildTrees } from './trees.js?v=6';
 import { buildStreets } from './streets.js';
-import { buildStreetLife } from './street-life.js';
+import { buildStreetLife } from './street-life.js?v=21';
 import { buildTrams, STATION_ENTRANCES } from './trams.js?v=15';
 import { buildLawn } from './lawn.js';
 import { createSunlight } from './sunlight.js?v=5';
@@ -22,7 +22,7 @@ import { createPost } from './post.js?v=8';
 import { createMinimap } from './minimap.js?v=9';
 import { createCampusWalk } from './campus-walk.js?v=12';
 import { createPlaceDirectory } from './places.js';
-import { createPlayer } from './player.js?v=20';
+import { createPlayer } from './player.js?v=21';
 import { setupCharacterOptions } from './character-options.js?v=20';
 import { installDebug } from './debug.js';
 import { U } from './look.js';
@@ -345,7 +345,7 @@ async function main() {
     if (title) {
       introTime += dt;
       trams.update(dt);
-      streetLife.update(dt);
+      streetLife.update(dt, camera.position);
       // A tighter near plane improves depth precision in the aerial view.
       const angle = 2.2 + introTime * 0.025;
       camera.position.set(-40 + 210 * Math.sin(angle), 95, -10 + 210 * Math.cos(angle));
@@ -355,7 +355,7 @@ async function main() {
     } else {
       daytime.update(dt);
       trams.update(dt);
-      streetLife.update(dt);
+      streetLife.update(dt, camera.position);
       if (riding?.at && (exitRequested || riding.at === riding.platforms.at(-1))) {
         const stop = riding.at;
         riding = null; exitRequested = false;
