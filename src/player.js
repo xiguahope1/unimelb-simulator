@@ -64,6 +64,42 @@ export function createPlayer({ camera, dom, heightAt, buildings, streets, bounds
     paint(new THREE.CapsuleGeometry(0.11, 0.2, 4, 10).scale(1.15, 1, 0.55).translate(0, 1.16, 0.15), '#3c4248'),  // daypack
     paint(new THREE.BoxGeometry(0.16, 0.12, 0.03).translate(0, 1.07, 0.215), '#30353a'),                            // pack pocket
   ]), mat);
+  const ponytail = new THREE.Mesh(mergeGeometries([
+    ellipsoid(0, 1.632, .097, .060, .052, .042, hair),
+    ellipsoid(0, 1.610, .132, .032, .028, .024, '#8a655c'),
+    paint(new THREE.CapsuleGeometry(.036, .102, 5, 12).rotateX(-.29)
+      .translate(0, 1.537, .155), hair),
+    ellipsoid(0, 1.465, .166, .028, .055, .027, hair),
+  ]), mat);
+  const bun = new THREE.Mesh(mergeGeometries([
+    ellipsoid(0, 1.688, .109, .052, .048, .047, hair),
+    ellipsoid(0, 1.715, .139, .042, .037, .032, hair),
+  ]), mat);
+  const curls = new THREE.Mesh(mergeGeometries(
+    Array.from({ length: 12 }, (_, i) => {
+      const a = i * Math.PI / 6;
+      return ellipsoid(Math.cos(a) * .081, 1.687 + (i % 3) * .009, Math.sin(a) * .079,
+        .043, .045, .043, hair);
+    })), mat);
+  const bob = new THREE.Mesh(mergeGeometries([
+    ellipsoid(0, 1.584, .073, .107, .114, .058, hair),
+    ...[-1, 1].map(side => ellipsoid(side * .091, 1.567, .010, .030, .088, .057, hair)),
+  ]), mat);
+  const hairstyles = { ponytail, bun, curls, bob };
+  for (const mesh of Object.values(hairstyles)) {
+    mesh.visible = false;
+    body.add(mesh);
+  }
+
+  const facePositions = body.geometry.attributes.position;
+  const jaw = [];
+  for (let i = 0; i < facePositions.count; i++) {
+    const y = facePositions.getY(i), z = facePositions.getZ(i);
+    if (y < 1.49 || y > 1.60 || z > -.013) continue;
+    const narrowing = .13 * Math.sin(Math.PI * (y - 1.49) / .11);
+    jaw.push({ i, x: facePositions.getX(i), narrowing });
+  }
+
   const arms = [-1, 1].map(side => {
     const arm = new THREE.Mesh(mergeGeometries([
       paint(new THREE.CapsuleGeometry(.051, .34, 4, 10).translate(0, -.202, 0), hoodie),
@@ -109,6 +145,55 @@ export function createPlayer({ camera, dom, heightAt, buildings, streets, bounds
     rig.add(pants, shoe);
     return { side, pants, shoe };
   });
+  const dyes = {
+    skin: [skin, '#ab735a', '#cc957b', '#d79c7a'], hair: [hair], eyes: ['#3d3029'],
+    hoodie: [hoodie, cuff], jeans: ['#3d5068'], bag: ['#3c4248', '#30353a', '#2e2e30'],
+  };
+  const colourKey = c => [c.r, c.g, c.b].map(v => Math.round(v * 100000)).join(',');
+  const channels = new Map();
+  for (const [slot, colours] of Object.entries(dyes)) {
+    const base = new THREE.Color(colours[0]);
+    for (const hex of colours) {
+      const colour = new THREE.Color(hex);
+      channels.set(colourKey(colour), { slot, shade: [colour.r / base.r, colour.g / base.g, colour.b / base.b] });
+    }
+  }
+  const dyeGroups = [];
+  for (const mesh of [body, ...Object.values(hairstyles), ...arms, ...legs.map(leg => leg.pants)]) {
+    const attr = mesh.geometry.attributes.color, groups = new Map();
+    const colour = new THREE.Color();
+    for (let i = 0; i < attr.count; i++) {
+      const channel = channels.get(colourKey(colour.fromBufferAttribute(attr, i)));
+      if (!channel) continue;
+      if (!groups.has(channel)) groups.set(channel, []);
+      groups.get(channel).push(i);
+    }
+    dyeGroups.push({ attr, groups });
+  }
+
+  let lastAvatar = 'male';
+  function setAppearance(appearance) {
+    const avatar = appearance.avatar === 'female' ? 'female' : 'male';
+    if (avatar !== lastAvatar) {
+      const female = avatar === 'female';
+      for (const { i, x, narrowing } of jaw) facePositions.setX(i, female ? x * (1 - narrowing) : x);
+      facePositions.needsUpdate = true;
+      lastAvatar = avatar;
+    }
+    const hairstyle = !appearance.hairstyle || appearance.hairstyle === 'preset'
+      ? (avatar === 'female' ? 'ponytail' : 'short') : appearance.hairstyle;
+    for (const [name, mesh] of Object.entries(hairstyles)) mesh.visible = name === hairstyle;
+    const colours = Object.fromEntries(Object.entries(dyes)
+      .map(([slot, defaults]) => [slot, new THREE.Color(appearance[slot] ?? defaults[0])]));
+    for (const { attr, groups } of dyeGroups) {
+      for (const [{ slot, shade }, indices] of groups) {
+        const { r, g, b } = colours[slot];
+        for (const i of indices) attr.setXYZ(i, Math.min(1, r * shade[0]), Math.min(1, g * shade[1]), Math.min(1, b * shade[2]));
+      }
+      attr.needsUpdate = true;
+    }
+  }
+
   function poseLeg({ side, pants, shoe }, hipY, hipZ, ankleY, ankleZ, pitch) {
     const x = side * 0.082;
     const dy = ankleY - hipY, dz = ankleZ - hipZ;
@@ -436,7 +521,8 @@ export function createPlayer({ camera, dom, heightAt, buildings, streets, bounds
   }
 
   return {
-    rig, shadow, pos, state: st, update,
+    rig, shadow, pos, state: st, update, setAppearance,
+    setPortrait(enabled) { st.portrait = enabled && !st.riding; },
     togglePortrait() { if (!st.riding) st.portrait = !st.portrait; },
     go(x, z) { st.portrait = false; pos.set(x, heightAt(x, z), z); st.vy = 0; st.ground = true; },
     look(yaw, pitch = st.camPitch) { st.camYaw = yaw; st.camPitch = pitch; },
