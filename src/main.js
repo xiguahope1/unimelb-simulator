@@ -41,6 +41,7 @@ const stops = [
   // The survey combines the neighbouring wings into single footprints at these destinations.
   { name: 'Ormond College', x: -43.5, z: -457.7, yaw: 0.25 },
   { name: 'Royal Melbourne Hospital', x: -378.9, z: 86.5, yaw: 1.63 },
+  { name: 'Queen Victoria Market', x: -195, z: 870, lookAt: [-201, 899] },
   { name: 'Lincoln Square', x: 213, z: 456, yaw: -Math.PI / 2, openArea: true },
 ];
 
