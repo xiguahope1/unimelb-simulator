@@ -1,13 +1,24 @@
 import * as THREE from 'three';
 import { paint, solidMaterial } from './look.js';
 
-
 export const GATE_TEN = { name: 'Main entrance · Gate 10', x: -38, z: 174, yaw: -0.16 };
+
+export const SOUTH_LAWN_STEPS = { name: 'South Lawn steps', x: -27.15, z: 99, yaw: -.132 };
+export const GATE_TEN_APPROACH = { k: 'path', w: 4, p: [-38, 174, -33.7, 145.6] };
 
 export function buildGateTen(heightAt) {
   const group = new THREE.Group();
-  group.name = 'Gate 10 wayfinding';
-  group.position.set(-41, heightAt(-41, 165), 165);
+  group.add(
+    wayfinding(heightAt, -41, 165, 'Gate 10', 'South Lawn ↑'),
+    wayfinding(heightAt, -29.7, 97, 'South Lawn', 'Stairs ↑'),
+  );
+  return group;
+}
+
+function wayfinding(heightAt, x, z, title, subtitle) {
+  const group = new THREE.Group();
+  group.name = title + ' wayfinding';
+  group.position.set(x, heightAt(x, z), z);
   group.rotation.y = .13;
   const metal = new THREE.MeshStandardMaterial({ color: '#3c4649', roughness: .85 });
   for (const x of [-.83, .83]) {
@@ -23,8 +34,8 @@ export function buildGateTen(heightAt) {
   ctx.fillStyle = '#163251'; ctx.fillRect(0, 0, 512, 208);
   ctx.fillStyle = '#d6ba73'; ctx.fillRect(25, 22, 46, 4);
   ctx.fillStyle = '#fff5db'; ctx.font = '600 70px system-ui';
-  ctx.fillText('Gate 10', 26, 110);
-  ctx.font = '36px system-ui'; ctx.fillText('South Lawn ↑', 28, 168);
+  ctx.fillText(title, 26, 110, 460);
+  ctx.font = '36px system-ui'; ctx.fillText(subtitle, 28, 168);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
@@ -51,7 +62,7 @@ export function gradeGateTen(x, z, height) {
   const distance = along(x, z);
   const edge = clamp((12 - Math.abs(across(x, z))) / 4);
   const approach = clamp((distance + 48) / 33);
-  const lawn = clamp((run + 5 - distance) / 12);
+  const lawn = clamp((run - distance) / run);
   return height - (rise + .3) * approach * lawn * edge;
 }
 
