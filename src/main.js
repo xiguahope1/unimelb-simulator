@@ -32,8 +32,12 @@ const $ = id => document.getElementById(id);
 const bar = (p, text) => { $('bar').style.transform = `scaleX(${p})`; if (text) $('status').textContent = text; };
 const tick = () => new Promise(r => setTimeout(r, 0)); // let the bar paint between build stages
 const fail = msg => { $('status').textContent = msg; $('loading').classList.add('error'); throw new Error(msg); };
+const QUAD_COURTYARD = { name: 'Old Quadrangle', x: -5.3, z: -55.3, yaw: 0 };
+const QUAD_EXIT = { name: 'Old Quadrangle · South Lawn side', x: 8, z: -22, yaw: Math.PI };
+const QUAD_LAWN = [[[-14.7, -67.27], [-14.2, -70.63], [7.67, -67.43], [3.64, -40.01],
+  [2.87, -40.12], [2.97, -40.83], [-17.38, -43.81], [-17.52, -42.9], [-18.7, -43.07], [-15.13, -67.33]]];
 const stops = [
-  { name: 'Old Quadrangle', x: -5.3, z: -55.3, yaw: 0 },
+  QUAD_COURTYARD,
   { name: 'South Lawn', x: -54, z: 63, yaw: 0.28 },
   { name: 'Baillieu Library', x: -111, z: 4.1, yaw: Math.PI / 2 },
   { name: 'Arts West', x: -103, z: -64, yaw: 1.21 },
@@ -208,7 +212,22 @@ async function main() {
   $('walk-end').addEventListener('click', () => canvas.focus());
   let riding = null, queuedStop = null, exitRequested = false;
   const transit = parkville ? [...STATION_ENTRANCES, ...trams.stops] : [];
-  const rideButton = $('tram-action'), rideStatus = $('tram-status');
+  const rideButton = $('tram-action'), rideStatus = $('tram-status'), quadButton = $('quad-action');
+  function quadDestination() {
+    if (!parkville || riding) return null;
+    const { x, z } = player.pos;
+    if (inside(QUAD_LAWN, x, z)) return QUAD_EXIT;
+    if (Math.hypot(x - QUAD_EXIT.x, z - QUAD_EXIT.z) < 7) return QUAD_COURTYARD;
+    return null;
+  }
+  function useQuadGate() {
+    const destination = quadDestination();
+    if (!destination) return false;
+    arrive(destination);
+    canvas.focus();
+    return true;
+  }
+  quadButton.addEventListener('click', useQuadGate);
   function board(tram) {
     riding = tram;
     queuedStop = null;
@@ -235,7 +254,7 @@ async function main() {
   rideButton.addEventListener('click', rideAction);
   addEventListener('keydown', e => {
     if (e.code === 'KeyE' && !e.repeat && !e.target.closest?.('button, select, input')
-      && $('loading').classList.contains('done')) rideAction();
+      && $('loading').classList.contains('done') && !useQuadGate()) rideAction();
   });
 
   if (parkville) {
@@ -347,6 +366,9 @@ async function main() {
         }
       }
       player.update(dt, riding?.tram);
+      const quadTarget = quadDestination();
+      quadButton.hidden = !quadTarget;
+      if (quadTarget) quadButton.textContent = quadTarget === QUAD_EXIT ? 'Exit Old Quad · E' : 'Enter Old Quad · E';
       rideButton.hidden = !riding && !platform && !queuedStop;
       rideButton.disabled = exitRequested;
       rideButton.textContent = riding ? (riding.at ? 'Get off tram' : 'Request next stop')
