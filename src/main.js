@@ -8,21 +8,22 @@
 import * as THREE from 'three';
 import { makeHeightField, buildTerrain } from './terrain.js';
 import { paintGround } from './ground.js';
-import { buildBuildings } from './buildings.js';
+import { buildBuildings } from './buildings.js?v=3';
 import { buildTrees } from './trees.js';
 import { buildStreets } from './streets.js';
-import { buildTrams } from './trams.js';
+import { buildTrams } from './trams.js?v=4';
 import { buildLawn } from './lawn.js';
 import { createSunlight } from './sunlight.js';
 import { buildSky } from './sky.js';
 import { buildNight } from './night.js';
 import { createDaytime, PRESETS } from './daytime.js';
 import { createPost } from './post.js';
-import { createMinimap } from './minimap.js';
+import { createMinimap } from './minimap.js?v=3';
+import { createPlaceDirectory } from './places.js';
 import { createPlayer } from './player.js';
 import { installDebug } from './debug.js';
 import { U } from './look.js';
-import { LANDMARKS, facadeFor, buildLandmarks } from './landmarks/index.js';
+import { LANDMARKS, facadeFor, buildLandmarks } from './landmarks/index.js?v=3';
 import { toPts, inside, area } from './geom.js';
 
 const $ = id => document.getElementById(id);
@@ -38,6 +39,7 @@ const stops = [
   // The survey combines the neighbouring wings into single footprints at these destinations.
   { name: 'Ormond College', x: -43.5, z: -457.7, yaw: 0.25 },
   { name: 'Royal Melbourne Hospital', x: -378.9, z: 86.5, yaw: 1.63 },
+  { name: 'Lincoln Square', x: 213, z: 456, yaw: -Math.PI / 2, openArea: true },
 ];
 
 async function load(name) { // streamed, so the bar moves while the file downloads
@@ -72,6 +74,9 @@ async function main() {
   if (!canvas.getContext('webgl2')) fail('This needs WebGL 2. Try a recent Chrome, Firefox or Safari.');
   const name = new URLSearchParams(location.search).get('data') || 'parkville';
   bar(0.02, 'Loading the campus map');
+  const directory = name === 'parkville'
+    ? fetch('data/parkville-places.json').then(res => res.ok ? res.json() : undefined).catch(() => undefined)
+    : Promise.resolve();
   const data = await load(name);
   const credit = data.credits.find(c => c.includes('OpenStreetMap'));
   $('credit').textContent = (credit || data.credits[0]) + ' · Not affiliated with the University of Melbourne';
@@ -102,7 +107,7 @@ async function main() {
 
   bar(0.6, 'Buildings'); await tick();
   const buildings = buildBuildings(data, heightAt, new Set(Object.keys(LANDMARKS)), building => Boolean(facadeFor(building)));
-  const landmarks = buildLandmarks(buildings.records, heightAt);
+  const landmarks = buildLandmarks([...buildings.records, ...buildings.exteriorFacades], heightAt);
   scene.add(buildings.group, landmarks.group);
 
   bar(0.72, 'Campus paths, lamps and street fixtures'); await tick();
@@ -131,14 +136,16 @@ async function main() {
     for (let k = 0; k < 400; k++) {
       const angle = k * 2.39996, radius = Math.sqrt(k) * 0.9;
       const x = stop.x + Math.cos(angle) * radius, z = stop.z + Math.sin(angle) * radius;
+      if (x < field.x0 + 2 || x > field.x0 + field.W - 2 || z < field.z0 + 2 || z > field.z0 + field.D - 2) continue;
       const clear = [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]].every(([dx, dz]) =>
         ![...buildings.grid.at(x + dx, z + dz), ...streets.grid.at(x + dx, z + dz)]
           .some(b => (!b.offset || b.base <= heightAt(x + dx, z + dz) + 1.8)
             && inside(b.rings, x + dx, z + dz)));
       if (!clear) continue;
       player.go(x, z);
-      player.look(stop.yaw, -0.08);
-      player.state.yaw = stop.yaw;
+      const yaw = stop.lookAt ? Math.atan2(x - stop.lookAt[0], z - stop.lookAt[1]) : stop.yaw;
+      player.look(yaw, -0.08);
+      player.state.yaw = yaw;
       lastStop = { ...stop, x, z };
       break;
     }
@@ -150,7 +157,7 @@ async function main() {
     ['Wilson Hall', /^Wilson Hall/], ['Student Pavilion', /^Student Pavilion/], ['University Oval', /^University Oval$/],
     ['Grainger Museum', /^Grainger Museum/], ['Ian Potter Museum', /Potter Museum/],
     ['Trinity College', /^Leeper$/], ['Melbourne Connect', /^Melbourne Connect$/], ['The Spot', /^The Spot/],
-    ['Argyle Square', /^Argyle Square$/], ['Lincoln Square', /^Lincoln Square$/],
+    ['Argyle Square', /^Argyle Square$/],
     ['University Square', /^University Square$/], ['North Lawn', /^North Lawn$/],
     ['Carlton Gardens', /^Carlton Gardens$/],
     ['Macarthur Square', /^Macarthur Square$/], ['Melbourne Business School', /^Melbourne Business School/],
@@ -173,11 +180,26 @@ async function main() {
       break;
     }
   }
+  const places = createPlaceDirectory(await directory);
   if (parkville) {
-    stops.forEach((stop, i) => $('destination').add(new Option(stop.name, String(i))));
+    const destinations = [];
+    const select = $('destination');
+    const addGroup = (label, items) => {
+      if (!items.length) return;
+      const options = document.createElement('optgroup');
+      options.label = label;
+      for (const stop of items) {
+        options.append(new Option(stop.menuName || stop.name, String(destinations.length)));
+        destinations.push(stop);
+      }
+      select.append(options);
+    };
+    addGroup('Landmarks and squares', stops);
+    addGroup('Campus buildings', places.buildings);
+    addGroup('Streets and paths', places.streets);
     $('destination').addEventListener('change', e => {
       if (e.target.value === '') return;
-      arrive(stops[Number(e.target.value)]);
+      arrive(destinations[Number(e.target.value)]);
       e.target.value = '';
       canvas.focus();
     });
@@ -197,7 +219,7 @@ async function main() {
     setTime(PRESETS[(i + 1) % PRESETS.length][0]);
   });
 
-  const minimap = createMinimap($('minimap'), { data, field, groundCanvas: ground.texture.image, stops: parkville ? stops : [] });
+  const minimap = createMinimap($('minimap'), { data, field, groundCanvas: ground.texture.image, stops: parkville ? stops : [], places });
 
   // place names: the smallest named area under the player, at most 4 times a second
   const named = data.areas.filter(a => a.name).map(a => ({ name: a.name, rings: a.rings.map(toPts) })).map(a => ({ ...a, size: Math.abs(area(a.rings[0])) })).sort((a, b) => a.size - b.size);
@@ -206,13 +228,15 @@ async function main() {
     if (t - placeAt < 250) return; placeAt = t;
     const p = player.pos, b = buildings.grid.at(p.x, p.z).find(b => b.name && inside(b.rings, p.x, p.z));
     const closeToStop = lastStop && Math.hypot(p.x - lastStop.x, p.z - lastStop.z) < 14;
-    const nearby = stops
+    const nearby = (parkville ? [...stops, ...places.buildings] : [])
       .map(stop => [stop, Math.hypot(p.x - stop.x, p.z - stop.z)])
       .filter(([stop, distance]) => distance < (stop.openArea ? 70 : 25))
       .sort((a, b) => a[1] - b[1])[0]?.[0];
     const areaHere = named.find(a => inside(a.rings, p.x, p.z))?.name;
     const here = (closeToStop && lastStop.name) || b?.name || areaHere || nearby?.name || '';
     if ($('place').textContent !== here) $('place').textContent = here;
+    const street = places.nearbyStreets(p.x, p.z, 24)[0]?.name || 'Parkville campus';
+    if ($('street').textContent !== street) $('street').textContent = street;
     const clock = daytime.clock();
     if ($('clock').textContent !== clock) $('clock').textContent = clock;
   };

@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { toPts } from './geom.js';
+import { closest, toPts } from './geom.js';
 import { paint, solidMaterial } from './look.js';
+
+const SPEED = 8; // metres per second
+const HEADWAY = 18; // maximum seconds between cars in each direction
+const LINCOLN_SQUARE = [213, 456];
 
 // Start points of connected Swanston Street and Elgin Street track sections, in travel order.
 const SWANSTON = [
@@ -29,7 +33,7 @@ export function buildTrams(data, field) {
     ...[-2.75, 2.75].map(z => box(2.08, 0.55, 1.29, 0, 0.31, z, '#343e40')),
   ]);
   const trams = [];
-  for (const route of SWANSTON) {
+  for (const [direction, route] of SWANSTON.entries()) {
     const sections = route.map(point => lines.get(point.join(',')));
     if (sections.some(line => !line)) continue;
     const points = sections.flatMap((line, i) => toPts(i ? line.slice(2) : line));
@@ -49,16 +53,29 @@ export function buildTrams(data, field) {
       total += length;
     }
     if (!total) continue;
-    for (const spawn of [0.26, 0.72]) {
+    // Initialise a car near Lincoln Square, then space the fleet evenly on the route.
+    let nearest = Infinity;
+    let passingDistance = 0;
+    for (const segment of segments) {
+      const [x, z, squared] = closest(...LINCOLN_SQUARE, segment.x, segment.z, segment.ex, segment.ez);
+      if (squared >= nearest) continue;
+      nearest = squared;
+      passingDistance = segment.start + Math.hypot(x - segment.x, z - segment.z);
+    }
+    const cars = Math.ceil(total / (SPEED * HEADWAY));
+    const spacing = total / cars;
+    const lead = Math.min(spacing * 0.75, direction === 0 ? 26 : 90);
+    for (let i = 0; i < cars; i++) {
       const tram = new THREE.Mesh(body, material);
       group.add(tram);
-      trams.push({ tram, segments, total, distance: total * spawn });
+      const distance = (passingDistance + total - lead + i * spacing) % total;
+      trams.push({ tram, segments, total, distance });
     }
   }
 
   function update(dt) {
     for (const entry of trams) {
-      entry.distance = (entry.distance + dt * 8) % entry.total;
+      entry.distance = (entry.distance + dt * SPEED) % entry.total;
       const segment = entry.segments.find(s => entry.distance < s.start + s.length);
       const t = (entry.distance - segment.start) / segment.length;
       const x = THREE.MathUtils.lerp(segment.x, segment.ex, t);

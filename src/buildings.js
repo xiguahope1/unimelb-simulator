@@ -162,7 +162,7 @@ function fixHeight(b) {
 
 export function buildBuildings(data, heightAt, skip = new Set(), plain = () => false) {
   for (const b of data.buildings) b.h = fixHeight(b);
-  const chunks = new Map(), grid = new Grid(16), records = [];
+  const chunks = new Map(), grid = new Grid(16), records = [], exteriorFacades = [];
   const shells = data.buildingShells || [];
   const shellStructures = new Set(shells.map(b => b.structure));
   let extruded = 0;
@@ -187,6 +187,8 @@ export function buildBuildings(data, heightAt, skip = new Set(), plain = () => f
       records.push(rec);
       grid.add(rec, x0, z0, x1, z1);
       if (b.coveredBySurvey || skip.has(b.id) || shellStructures.has(b.structure)) continue;
+    } else if (plain(b)) {
+      exteriorFacades.push({ ...b, rings, base, top, offset });
     }
     extruded++;
 
@@ -225,7 +227,7 @@ export function buildBuildings(data, heightAt, skip = new Set(), plain = () => f
   const material = buildingMaterial(), group = new THREE.Group();
   let triangles = 0;
   for (const B of chunks.values()) { const m = B.mesh(material); triangles += B.P.length / 9; group.add(m); }
-  return { group, grid, records, material, stats: { buildings: extruded, chunks: chunks.size, drawCalls: chunks.size, triangles } };
+  return { group, grid, records, exteriorFacades, material, stats: { buildings: extruded, chunks: chunks.size, drawCalls: chunks.size, triangles } };
 }
 
 // The ONE material for every extruded building. Restyle the facade here (window shapes, bands, glass) or add more

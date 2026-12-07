@@ -5,7 +5,7 @@ import { toPts } from './geom.js';
 
 const SCALE = 2, VIEW = 130; // px per metre on the base map; metres from the centre to the rim
 
-export function createMinimap(el, { data, field, groundCanvas, stops }) {
+export function createMinimap(el, { data, field, groundCanvas, stops, places }) {
   const { x0, z0, W, D } = field;
   const base = document.createElement('canvas');
   base.width = Math.ceil(W * SCALE); base.height = Math.ceil(D * SCALE);
@@ -54,18 +54,23 @@ export function createMinimap(el, { data, field, groundCanvas, stops }) {
       ctx.strokeStyle = 'rgba(14,23,26,.86)'; ctx.fillStyle = '#fff';
       const cos = Math.cos(camYaw), sin = Math.sin(camYaw);
       const labels = [];
-      const closest = stops.map(stop => ({ stop, distance: Math.hypot(stop.x - pos.x, stop.z - pos.z) }))
-        .filter(item => item.distance < VIEW * 0.8)
+      const streetLabels = places.nearbyStreets(pos.x, pos.z, 75).slice(0, 2)
+        .map(street => ({ ...street, street: true }));
+      const closest = [...stops, ...places.buildings, ...streetLabels].map(stop => {
+        const [x, z] = stop.pin || [stop.x, stop.z];
+        return { stop, x, z, distance: Math.hypot(x - pos.x, z - pos.z) };
+      }).filter(({ stop, distance }) => distance < (stop.directory ? 76 : VIEW * 0.8))
         .sort((a, b) => a.distance - b.distance);
-      for (const { stop } of closest) {
-        const dx = (stop.x - pos.x) * k, dz = (stop.z - pos.z) * k;
+      for (const { stop, x: px, z: pz } of closest) {
+        const dx = (px - pos.x) * k, dz = (pz - pos.z) * k;
         const x = r + dx * cos - dz * sin;
-        const y = r + dx * sin + dz * cos - fontSize;
+        const y = r + dx * sin + dz * cos + (stop.street ? fontSize * 1.6 : -fontSize);
         const text = stop.name.replace('Melbourne School of Design (MSD)', 'MSD');
         const width = ctx.measureText(text).width + 4;
         if (Math.hypot(Math.abs(x - r) + width / 2, Math.abs(y - r) + fontSize / 2) > r - 3) continue;
         if (Math.abs(x - r) < width / 2 + s * 0.045 && Math.abs(y - r) < fontSize) continue;
         if (labels.some(label => Math.abs(x - label.x) < (width + label.width) / 2 && Math.abs(y - label.y) < fontSize + 2)) continue;
+        ctx.fillStyle = stop.street ? '#ffe8a8' : '#fff';
         ctx.strokeText(text, x, y); ctx.fillText(text, x, y);
         labels.push({ x, y, width });
       }
