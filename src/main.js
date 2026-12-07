@@ -12,7 +12,7 @@ import { buildBuildings } from './buildings.js?v=5';
 import { buildTrees } from './trees.js?v=6';
 import { buildStreets } from './streets.js';
 import { buildStreetLife } from './street-life.js';
-import { buildTrams, STATION_ENTRANCES } from './trams.js?v=13';
+import { buildTrams, STATION_ENTRANCES } from './trams.js?v=15';
 import { buildLawn } from './lawn.js';
 import { createSunlight } from './sunlight.js?v=5';
 import { buildSky } from './sky.js';
@@ -206,9 +206,15 @@ async function main() {
     panel: $('walk'), target: $('walk-target'), distance: $('walk-distance'), end: $('walk-end'),
   });
   $('walk-end').addEventListener('click', () => canvas.focus());
-  let riding = null, exitRequested = false;
+  let riding = null, queuedStop = null, exitRequested = false;
   const transit = parkville ? [...STATION_ENTRANCES, ...trams.stops] : [];
   const rideButton = $('tram-action'), rideStatus = $('tram-status');
+  function board(tram) {
+    riding = tram;
+    queuedStop = null;
+    walk.stop();
+    player.look(tram.tram.rotation.y, -.28);
+  }
   function rideAction() {
     if (riding) {
       if (riding.at) {
@@ -216,9 +222,13 @@ async function main() {
         riding = null; exitRequested = false;
         arrive(stop);
       } else exitRequested = true;
+    } else if (queuedStop) {
+      queuedStop = null;
     } else if (!player.state.cycling) {
-      riding = trams.boardingNear(player.pos) || null;
-      if (riding) player.look(riding.tram.rotation.y, -.28);
+      const platform = trams.platformNear(player.pos);
+      const tram = trams.tramAt(platform);
+      if (tram) board(tram);
+      else queuedStop = platform;
     }
     canvas.focus();
   }
@@ -248,7 +258,7 @@ async function main() {
     $('destination').addEventListener('change', e => {
       if (e.target.value === '') return;
       walk.stop();
-      riding = null; exitRequested = false;
+      riding = null; queuedStop = null; exitRequested = false;
       arrive(destinations[Number(e.target.value)]);
       e.target.value = '';
       canvas.focus();
@@ -327,14 +337,25 @@ async function main() {
         riding = null; exitRequested = false;
         arrive(stop);
       }
+      const platform = !riding && !player.state.cycling ? trams.platformNear(player.pos) : null;
+      if (queuedStop) {
+        if (player.state.cycling || Math.hypot(player.pos.x - queuedStop.x, player.pos.z - queuedStop.z) >= 14) {
+          queuedStop = null;
+        } else {
+          const arriving = trams.tramAt(queuedStop);
+          if (arriving) board(arriving);
+        }
+      }
       player.update(dt, riding?.tram);
-      const available = !riding && !player.state.cycling && trams.boardingNear(player.pos);
-      rideButton.hidden = !riding && !available;
+      rideButton.hidden = !riding && !platform && !queuedStop;
       rideButton.disabled = exitRequested;
-      rideButton.textContent = riding ? (riding.at ? 'Get off tram' : 'Request next stop') : 'Board tram';
+      rideButton.textContent = riding ? (riding.at ? 'Get off tram' : 'Request next stop')
+        : queuedStop ? 'Cancel boarding' : trams.tramAt(platform) ? 'Board tram' : 'Board next tram';
       const next = riding?.platforms.find(stop => stop.distance > riding.distance + .001);
       const message = exitRequested ? 'Stopping at the next stop'
-        : riding ? (riding.at?.name || (next && `Next stop: ${next.name}`) || '') : '';
+        : riding ? (riding.at?.name || (next && `Next stop: ${next.name}`) || '')
+          : queuedStop ? `Waiting at ${queuedStop.name} · stay near the stop`
+            : platform ? `${platform.menuName} · E to board` : '';
       if (rideStatus.textContent !== message) rideStatus.textContent = message;
       if (fc) {
         camera.position.set(...fc.pos);

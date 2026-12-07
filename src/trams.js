@@ -114,6 +114,11 @@ export function buildTrams(data, field) {
         return { name, x: x + dz * 3.4, z: z - dx * 3.4, distance,
           yaw: Math.atan2(dz, -dx), menuName: `${name} · ${dz < 0 ? 'northbound' : 'southbound'}` };
       }).filter(Boolean).sort((a, b) => a.distance - b.distance);
+    if (platforms.length) {
+      const terminal = platforms.at(-1);
+      terminal.alightingOnly = true;
+      terminal.menuName += ' · drop-off only';
+    }
     stops.push(...platforms);
     const cars = Math.ceil(total / (SPEED * HEADWAY));
     const spacing = total / cars;
@@ -149,8 +154,16 @@ export function buildTrams(data, field) {
     }
   }
   update(0);
-  function boardingNear(pos) {
-    return trams.find(car => car.at && car.at !== car.platforms.at(-1) && Math.hypot(pos.x - car.at.x, pos.z - car.at.z) < 7);
+  function platformNear(pos) {
+    let distance = 14, nearest = null;
+    for (const stop of stops) {
+      if (stop.alightingOnly) continue;
+      const metres = Math.hypot(pos.x - stop.x, pos.z - stop.z);
+      if (metres < distance) { nearest = stop; distance = metres; }
+    }
+    return nearest;
   }
-  return { group, update, stops, boardingNear };
+  const tramAt = stop => stop && trams.find(car => car.at === stop);
+  const boardingNear = pos => tramAt(platformNear(pos));
+  return { group, update, stops, boardingNear, platformNear, tramAt };
 }
