@@ -12,9 +12,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { palette, solidMaterial, paint } from './look.js';
 import { inside, closest } from './geom.js';
 
-const R = 0.35, WALK = 4.2, SPRINT = 9, DIST = 4.5, EYE = 1.55;
+const R = 0.35, WALK = 2.25, SPRINT = 4.8, DIST = 4.5, EYE = 1.55;
 
-const THIGH = 0.43, SHIN = 0.43, HIP_Y = 0.81, ANKLE_Y = 0.075;
+const THIGH = 0.405, SHIN = 0.385, HIP_Y = 0.853, ANKLE_Y = 0.075;
 
 export function createPlayer({ camera, dom, heightAt, buildings, streets, bounds }) {
   const pos = new THREE.Vector3(0, heightAt(0, 0), 0);
@@ -48,14 +48,25 @@ export function createPlayer({ camera, dom, heightAt, buildings, streets, bounds
   ]), mat);
   const rig = new THREE.Group();
   rig.add(body);
-  const jeans = '#3d5068';
-  const segment = (length, upper, lower) =>
-    paint(new THREE.CylinderGeometry(upper, lower, length + 0.045, 10).translate(0, -length / 2, 0), jeans);
-  const thighGeometry = segment(THIGH, 0.089, 0.061);
-  const calfGeometry = mergeGeometries([
-    segment(SHIN, 0.062, 0.045),
-    paint(new THREE.SphereGeometry(0.062, 10, 8), jeans),
-  ]);
+  const sides = 12;
+  const cuffs = [0.084, 0.077, 0.065, 0.061, 0.059, 0.045];
+  const indices = [];
+  for (let ring = 0; ring < cuffs.length - 1; ring++) {
+    for (let j = 0; j < sides; j++) {
+      const a = ring * sides + j, b = ring * sides + (j + 1) % sides;
+      indices.push(a, b, a + sides, b, b + sides, a + sides);
+    }
+  }
+  const angles = Array.from({ length: sides }, (_, j) => j / sides * Math.PI * 2);
+  function makePants() {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setIndex(indices);
+    geometry.setAttribute('position', new THREE.BufferAttribute(
+      new Float32Array(cuffs.length * sides * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    const mesh = new THREE.Mesh(paint(geometry, '#3d5068'), mat);
+    mesh.frustumCulled = false;
+    return mesh;
+  }
   const shoeGeometry = mergeGeometries([
     paint(new THREE.CapsuleGeometry(0.058, 0.124, 4, 8).rotateX(Math.PI / 2)
       .scale(0.91, 0.65, 1).translate(0, -0.033, -0.043), '#f2efe8'),
@@ -63,28 +74,42 @@ export function createPlayer({ camera, dom, heightAt, buildings, streets, bounds
       .scale(0.99, 0.19, 1).translate(0, -0.064, -0.043), '#cfc9bd'),
   ]);
   const legs = [-1, 1].map(side => {
-    const thigh = new THREE.Mesh(thighGeometry, mat);
-    const calf = new THREE.Mesh(calfGeometry, mat);
+    const pants = makePants();
     const shoe = new THREE.Mesh(shoeGeometry, mat);
-    rig.add(thigh, calf, shoe);
-    return { side, thigh, calf, shoe };
+    rig.add(pants, shoe);
+    return { side, pants, shoe };
   });
-  function poseLeg({ side, thigh, calf, shoe }, hipY, hipZ, ankleY, ankleZ, pitch) {
-    const x = side * 0.088;
+  function poseLeg({ side, pants, shoe }, hipY, hipZ, ankleY, ankleZ, pitch) {
+    const x = side * 0.082;
     const dy = ankleY - hipY, dz = ankleZ - hipZ;
     const distance = Math.hypot(dy, dz);
-    const reach = THREE.MathUtils.clamp(distance, 0.001, THIGH + SHIN - 0.002);
+    const reach = THREE.MathUtils.clamp(distance, 0.025, THIGH + SHIN - 0.001);
     const uy = dy / (distance || 1), uz = dz / (distance || 1);
     const along = (THIGH ** 2 - SHIN ** 2 + reach ** 2) / (2 * reach);
     const bend = Math.sqrt(Math.max(0, THIGH ** 2 - along ** 2));
-    // The knee bends toward the front of the character (local -Z).
     const kneeY = hipY + uy * along - uz * bend;
     const kneeZ = hipZ + uz * along + uy * bend;
     const footY = hipY + uy * reach, footZ = hipZ + uz * reach;
-    thigh.position.set(x, hipY, hipZ);
-    thigh.rotation.x = Math.atan2(hipZ - kneeZ, hipY - kneeY);
-    calf.position.set(x, kneeY, kneeZ);
-    calf.rotation.x = Math.atan2(kneeZ - footZ, kneeY - footY);
+    const thighAngle = Math.atan2(hipZ - kneeZ, hipY - kneeY);
+    const shinAngle = Math.atan2(kneeZ - footZ, kneeY - footY);
+    const centers = [
+      [hipY + 0.035, hipZ, 0],
+      [hipY, hipZ, thighAngle],
+      [THREE.MathUtils.lerp(hipY, kneeY, 0.72), THREE.MathUtils.lerp(hipZ, kneeZ, 0.72), thighAngle],
+      [kneeY, kneeZ, (thighAngle + shinAngle) / 2],
+      [THREE.MathUtils.lerp(kneeY, footY, 0.44), THREE.MathUtils.lerp(kneeZ, footZ, 0.44), shinAngle],
+      [footY, footZ, shinAngle],
+    ];
+    const vertices = pants.geometry.attributes.position;
+    centers.forEach(([y, z, angle], ring) => {
+      for (let j = 0; j < sides; j++) {
+        const radial = cuffs[ring] * Math.sin(angles[j]);
+        vertices.setXYZ(ring * sides + j, x + cuffs[ring] * Math.cos(angles[j]),
+          y - Math.sin(angle) * radial, z + Math.cos(angle) * radial);
+      }
+    });
+    vertices.needsUpdate = true;
+    pants.geometry.computeVertexNormals();
     shoe.position.set(x, footY, footZ);
     shoe.rotation.x = pitch;
   }
@@ -92,7 +117,7 @@ export function createPlayer({ camera, dom, heightAt, buildings, streets, bounds
   let pedalAngle = 0;
   const crankArm = 0.14;
   const crankY = 0.47, crankZ = 0.06;
-  const pedalX = 0.088;
+  const pedalX = 0.082;
   const shadowCanvas = document.createElement('canvas');
   shadowCanvas.width = shadowCanvas.height = 32;
   const shadowContext = shadowCanvas.getContext('2d');
@@ -276,36 +301,32 @@ export function createPlayer({ camera, dom, heightAt, buildings, streets, bounds
     shadow.material.opacity = Math.max(0.25, 1 - (pos.y - g));
 
     const moved = Math.hypot(pos.x - x0, pos.z - z0);
-    const cycleLength = st.sprint ? 2.04 : 1.38;
+    const cycleLength = st.sprint ? 2.28 : 1.56;
     if (st.ground && !st.cycling) st.phase = (st.phase + moved / cycleLength) % 1;
     const walking = st.ground && !st.cycling && move.lengthSq() > 0;
     const pace = walking ? Math.min(1, moved / Math.max(dt * WALK, 0.001)) : 0;
     gait = THREE.MathUtils.lerp(gait, pace, Math.min(1, dt * 13));
     if (gait < 0.002) gait = 0;
-    const bob = Math.sin(st.phase * Math.PI * 2) ** 2 * (st.sprint ? 0.038 : 0.022) * gait;
-    const hipY = st.cycling ? 1.04 : HIP_Y + bob - (st.sprint ? 0.025 * gait : 0);
+    const bob = Math.sin(st.phase * Math.PI * 2) ** 2 * (st.sprint ? 0.024 : 0.018) * gait;
+    let hipY = st.cycling ? 1.04 : HIP_Y + bob;
     const hipZ = st.cycling ? 0.21 : 0;
     rig.position.copy(pos);
     rig.rotation.y = st.yaw;
     const lean = st.cycling ? -0.23 : st.sprint ? -0.1 * gait : 0;
-    body.rotation.x = lean;
-    body.position.set(0, hipY - HIP_Y * Math.cos(lean), hipZ - HIP_Y * Math.sin(lean));
     const stance = st.sprint ? 0.4 : 0.54;
     const reach = cycleLength * stance * 0.5;
     const cos = Math.cos(st.yaw), sin = Math.sin(st.yaw);
     if (st.cycling) pedalAngle = (pedalAngle + moved * 1.25) % (Math.PI * 2);
-    legs.forEach((leg, i) => {
+    const targets = legs.map((leg, i) => {
       if (st.cycling) {
         const angle = pedalAngle + i * Math.PI;
         const pedalY = crankY + Math.cos(angle) * crankArm;
         const pedalZ = crankZ + Math.sin(angle) * crankArm;
         pedals[i].position.set(leg.side * pedalX, pedalY, pedalZ);
-        poseLeg(leg, hipY, hipZ, pedalY + ANKLE_Y + 0.011, pedalZ + 0.045, 0);
-        return;
+        return [pedalY + ANKLE_Y + 0.011, pedalZ + 0.045, 0];
       }
       if (!st.ground) {
-        poseLeg(leg, hipY, hipZ, ANKLE_Y + (i ? 0.12 : 0.23), i ? 0.13 : -0.2, i ? 0.35 : 0.16);
-        return;
+        return [ANKLE_Y + (i ? 0.08 : 0.16), i ? 0.13 : -0.16, i ? 0.2 : 0.12];
       }
       const t = (st.phase + i * 0.5) % 1;
       const swing = t > stance;
@@ -314,13 +335,19 @@ export function createPlayer({ camera, dom, heightAt, buildings, streets, bounds
       const z = gait * reach * (swing
         ? Math.cos(Math.PI * progress)
         : 2 * progress - 1);
-      const x = leg.side * 0.088;
+      const x = leg.side * 0.082;
       const footGround = heightAt(pos.x + x * cos + z * sin, pos.z + z * cos - x * sin);
       const y = ANKLE_Y + THREE.MathUtils.clamp(footGround - pos.y, -0.08, 0.08)
-        + lift * gait * (st.sprint ? 0.24 : 0.135);
-      const pitch = swing ? Math.sin(2 * Math.PI * progress) * 0.25 * gait : 0;
-      poseLeg(leg, hipY, hipZ, y, z, pitch);
+        + lift * gait * (st.sprint ? 0.145 : 0.085);
+      const pitch = swing ? Math.sin(2 * Math.PI * progress) * 0.17 * gait : 0;
+      // Keep the torso within reach of both foot targets, including on slopes.
+      const extension = THIGH + SHIN - 0.006;
+      hipY = Math.min(hipY, y + Math.sqrt(extension ** 2 - z ** 2));
+      return [y, z, pitch];
     });
+    body.rotation.x = lean;
+    body.position.set(0, hipY - HIP_Y * Math.cos(lean), hipZ - HIP_Y * Math.sin(lean));
+    legs.forEach((leg, i) => poseLeg(leg, hipY, hipZ, ...targets[i]));
     for (const wheel of wheels) wheel.rotation.x -= moved / 0.33;
 
     // camera: orbit the pivot, pull in when blocked
