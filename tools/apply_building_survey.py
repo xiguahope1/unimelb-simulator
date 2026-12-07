@@ -137,6 +137,30 @@ def build_exterior_shells(data):
     for record in data['buildings']:
         if 'survey' in record:
             groups[record['structure']].append((record, footprint(record)))
+    # Survey groups can contain multiple structures on different ground levels.
+    # Keep connected cantilevers, but extend shallow disconnected bases to the terrain.
+    repairs = 0
+    for group in groups.values():
+        for record, poly in sorted(group, key=lambda pair: pair[0]['survey'][2]):
+            low = record['survey'][2]
+            if not 0.6 <= low <= 5 or poly.area < 60:
+                continue
+            supports = [(other['survey'][2] + other['h'], outline)
+                        for other, outline in group if other is not record and other['survey'][2] < low]
+            if any(top >= low - 0.1 and poly.distance(outline) <= 0.10 for top, outline in supports):
+                continue
+            align = [top for top, outline in supports if top < low and low - top <= 2
+                     and poly.intersection(outline).area >= poly.area * 0.45]
+            if align:
+                floor = max(align)
+            elif low <= 2 or not any(poly.distance(outline) < 1 for _, outline in supports):
+                floor = 0
+            else:
+                continue
+            record['h'] = round(record['h'] + low - floor, 2)
+            record['survey'][2] = floor
+            repairs += 1
+
     surveyed = [poly for group in groups.values() for _, poly in group]
     tree = STRtree(surveyed)
     for record in data['buildings']:
@@ -158,20 +182,24 @@ def build_exterior_shells(data):
                 bands.append((low, high, union_all([poly for poly, _ in active], grid_size=0.01), active))
             else:
                 bands.append((low, high, active[0][0] if active else Polygon(), active))
-        if all(len(active) <= 1 for _, _, _, active in bands):
+        if len(group) == 1 or not any(low > 0 for low, _, _, _ in sections) and all(len(active) <= 1 for _, _, _, active in bands):
             continue
         for index, (low, high, solid, active) in enumerate(bands):
             above = bands[index + 1][2] if index + 1 < len(bands) else Polygon()
+            below = bands[index - 1][2] if index else Polygon()
             for part, poly in enumerate(polygons(solid)):
                 _, donor = max(active, key=lambda pair: (poly.intersection(pair[0]).area,
                                                           bool(pair[1].get('name'))))
                 roof = poly.difference(above, grid_size=0.01)
                 if poly.area < 0.02:
                     continue
+                soffit = poly.difference(below, grid_size=0.01) if low > 0.25 else Polygon()
                 fields = {key: donor[key] for key in ('name', 'material', 'kind') if key in donor}
                 shells.append(dict(fields, id=f'shell-{structure}-{index}-{part}', structure=structure,
                                    h=round(high - low, 2), survey=[*donor['survey'][:2], low],
-                                   rings=encode(poly), caps=[encode(p) for p in polygons(roof) if p.area >= 0.02]))
+                                   rings=encode(poly), caps=[encode(p) for p in polygons(roof) if p.area >= 0.02],
+                                   soffits=[encode(p) for p in polygons(soffit) if p.area >= 0.02]))
+    data['buildingSurvey']['baseRepairs'] = repairs
     data['buildingShells'] = shells
 
 
