@@ -133,10 +133,15 @@ async function main() {
   scene.add(player.rig, player.shadow);
   let lastStop;
   function arrive(stop) {
-    for (let k = 0; k < 400; k++) {
-      const angle = k * 2.39996, radius = Math.sqrt(k) * 0.9;
-      const x = stop.x + Math.cos(angle) * radius, z = stop.z + Math.sin(angle) * radius;
-      if (x < field.x0 + 2 || x > field.x0 + field.W - 2 || z < field.z0 + 2 || z > field.z0 + field.D - 2) continue;
+    // Try nearby points first, then search farther when the mapped pin sits inside a large complex.
+    const x0 = field.x0 + 2, z0 = field.z0 + 2;
+    const x1 = field.x0 + field.W - 2, z1 = field.z0 + field.D - 2;
+    const targetX = THREE.MathUtils.clamp(stop.x, x0, x1), targetZ = THREE.MathUtils.clamp(stop.z, z0, z1);
+    for (let k = 0; k < 1050; k++) {
+      const angle = k * 2.39996;
+      const radius = k < 400 ? Math.sqrt(k) * 0.9 : 18 + (k - 400) * 0.075;
+      const x = targetX + Math.cos(angle) * radius, z = targetZ + Math.sin(angle) * radius;
+      if (x < x0 || x > x1 || z < z0 || z > z1) continue;
       const clear = [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]].every(([dx, dz]) =>
         ![...buildings.grid.at(x + dx, z + dz), ...streets.grid.at(x + dx, z + dz)]
           .some(b => (!b.offset || b.base <= heightAt(x + dx, z + dz) + 1.8)
