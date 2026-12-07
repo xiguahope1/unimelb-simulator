@@ -1,0 +1,247 @@
+// main.js: load one baked campus (data/<name>.json, pick it with ?data=<name>; default: Parkville),
+// build the world in stages while the HTML loading bar moves, then run the loop.
+//
+// The world, in drawing terms: sky dome, terrain (one mesh + far plane), building chunks (one draw call per 250 m),
+// landmarks, tree cells (one InstancedMesh per prototype per cell), street lamps, the player. Everything shares the
+// uniforms and shader chunks in look.js; daytime.js moves the sun along Melbourne's real clock; post.js finishes
+// the frame with bloom and a vignette.
+import * as THREE from 'three';
+import { makeHeightField, buildTerrain } from './terrain.js';
+import { paintGround } from './ground.js';
+import { buildBuildings } from './buildings.js';
+import { buildTrees } from './trees.js';
+import { buildStreets } from './streets.js';
+import { buildLawn } from './lawn.js';
+import { createSunlight } from './sunlight.js';
+import { buildSky } from './sky.js';
+import { buildNight } from './night.js';
+import { createDaytime, PRESETS } from './daytime.js';
+import { createPost } from './post.js';
+import { createMinimap } from './minimap.js';
+import { createPlayer } from './player.js';
+import { installDebug } from './debug.js';
+import { U } from './look.js';
+import { LANDMARKS, FACADES, buildLandmarks } from './landmarks/index.js';
+import { toPts, inside, area } from './geom.js';
+
+const $ = id => document.getElementById(id);
+const bar = (p, text) => { $('bar').style.transform = `scaleX(${p})`; if (text) $('status').textContent = text; };
+const tick = () => new Promise(r => setTimeout(r, 0)); // let the bar paint between build stages
+const fail = msg => { $('status').textContent = msg; $('loading').classList.add('error'); throw new Error(msg); };
+const stops = [
+  { name: 'Old Quadrangle', x: -5.3, z: -55.3, yaw: 0 },
+  { name: 'South Lawn', x: -54, z: 63, yaw: 0.28 },
+  { name: 'Baillieu Library', x: -111, z: 4.1, yaw: Math.PI / 2 },
+  { name: 'Arts West', x: -103, z: -64, yaw: 1.21 },
+  { name: 'Melbourne School of Design (MSD)', x: 94, z: -117, yaw: -1.76 },
+];
+
+async function load(name) { // streamed, so the bar moves while the file downloads
+  const res = await fetch(`data/${encodeURIComponent(name)}.json`).catch(() => null);
+  if (!res || !res.ok) fail(`Could not load data/${name}.json. Run tools/fetch_campus.py first (see README).`);
+  const total = +res.headers.get('Content-Length') || 0, reader = res.body.getReader(), parts = [];
+  for (let got = 0; ;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value); got += value.length;
+    if (total) bar(0.4 * got / total);
+  }
+  return JSON.parse(await new Blob(parts).text());
+}
+
+// Live conditions at Parkville from Open-Meteo (no key needed). Sets the cloud cover and the HUD line; quietly
+// keeps the defaults if it fails.
+const WMO = [[0, 'Clear'], [1, 'Mostly clear'], [2, 'Partly cloudy'], [3, 'Overcast'], [45, 'Fog'], [51, 'Drizzle'], [61, 'Rain'], [71, 'Snow'], [80, 'Showers'], [95, 'Thunderstorms']];
+async function weather(center) {
+  try {
+    const [lat, lon] = center;
+    const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,cloud_cover`);
+    const { current } = await res.json();
+    const label = WMO.filter(([c]) => c <= current.weather_code).pop()[1];
+    U.uClouds.value = 0.12 + 0.75 * current.cloud_cover / 100;
+    $('weather').textContent = `${label} · ${Math.round(current.temperature_2m)}°C`;
+  } catch { $('weather').textContent = 'Melbourne'; }
+}
+
+async function main() {
+  const canvas = $('view');
+  if (!canvas.getContext('webgl2')) fail('This needs WebGL 2. Try a recent Chrome, Firefox or Safari.');
+  const name = new URLSearchParams(location.search).get('data') || 'parkville';
+  bar(0.02, 'Loading the campus map');
+  const data = await load(name);
+  const credit = data.credits.find(c => c.includes('OpenStreetMap'));
+  $('credit').textContent = (credit || data.credits[0]) + ' · Not affiliated with the University of Melbourne';
+  $('credit').title = data.credits.join(' · ');
+  const slow = setTimeout(() => bar(0.6, 'Still building: big campuses take a while'), 12000);
+  weather(data.center || [-37.7983, 144.961]);
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 0.3, 9000);
+  const daytime = createDaytime();
+  daytime.update(0);
+
+  bar(0.45, 'Terrain and ground'); await tick();
+  const field = makeHeightField(data.terrain), { heightAt } = field;
+  const ground = paintGround(data, field, renderer);
+  scene.add(buildTerrain(field, ground.texture, ground.tileMask));
+
+  bar(0.6, 'Buildings'); await tick();
+  const buildings = buildBuildings(data, heightAt, new Set(Object.keys(LANDMARKS)), new Set(Object.keys(FACADES)));
+  const landmarks = buildLandmarks(buildings.records, heightAt);
+  scene.add(buildings.group, landmarks.group);
+
+  bar(0.72, 'Campus paths, lamps and street fixtures'); await tick();
+  const streets = buildStreets(data, field, buildings);
+  const night = buildNight(streets.lamps, field);
+  scene.add(streets.group, night.group);
+
+  bar(0.8, 'Trees and sky'); await tick();
+  const trees = buildTrees(data, heightAt, buildings, ground);
+  const sky = buildSky();
+  const lawn = buildLawn(data, heightAt, ground, buildings);
+  scene.add(trees.group, lawn, sky.mesh);
+
+  bar(0.92, 'Lighting the campus'); await tick();
+  const sunlight = createSunlight(renderer, scene, [buildings.group, landmarks.group, streets.group, trees.group]);
+  const post = createPost(renderer);
+
+  const player = createPlayer({
+    camera, dom: canvas, heightAt, buildings, streets,
+    bounds: [field.x0 + 2, field.z0 + 2, field.x0 + field.W - 2, field.z0 + field.D - 2],
+  });
+  scene.add(player.rig, player.shadow);
+  let lastStop;
+  function arrive(stop) {
+    for (let k = 0; k < 400; k++) {
+      const angle = k * 2.39996, radius = Math.sqrt(k) * 0.9;
+      const x = stop.x + Math.cos(angle) * radius, z = stop.z + Math.sin(angle) * radius;
+      const clear = [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]].every(([dx, dz]) =>
+        ![...buildings.grid.at(x + dx, z + dz), ...streets.grid.at(x + dx, z + dz)]
+          .some(b => inside(b.rings, x + dx, z + dz)));
+      if (!clear) continue;
+      player.go(x, z);
+      player.look(stop.yaw, -0.08);
+      player.state.yaw = stop.yaw;
+      lastStop = { ...stop, x, z };
+      break;
+    }
+  }
+  const parkville = name === 'parkville';
+  // more destinations, found by name in the map: stand a few metres off the building's corner nearest the campus
+  // centre, facing it (open areas: stand in the middle)
+  if (parkville) for (const [label, re] of [
+    ['Wilson Hall', /^Wilson Hall/], ['Student Pavilion', /^Student Pavilion/], ['University Oval', /^University Oval$/],
+    ['Grainger Museum', /^Grainger Museum/], ['Ian Potter Museum', /Potter Museum/], ['Ormond College', /Ormond College O Wing/],
+    ['Trinity College', /^Leeper$/], ['Melbourne Connect', /^Melbourne Connect$/], ['The Spot', /^The Spot/],
+    ['Royal Melbourne Hospital', /^Royal Melbourne Hospital$/], ['Argyle Square', /^Argyle Square$/],
+  ]) {
+    const b = buildings.records.find(r => re.test(r.name || ''));
+    if (b) {
+      const ring = b.rings[0], cx = ring.reduce((s, p) => s + p[0], 0) / ring.length, cz = ring.reduce((s, p) => s + p[1], 0) / ring.length;
+      const v = ring.reduce((best, p) => Math.hypot(p[0] + 40, p[1]) < Math.hypot(best[0] + 40, best[1]) ? p : best);
+      const dx = v[0] - cx, dz = v[1] - cz, L = Math.hypot(dx, dz) || 1, x = v[0] + dx / L * 6, z = v[1] + dz / L * 6;
+      stops.push({ name: label, x, z, yaw: Math.atan2(x - cx, z - cz) });
+      continue;
+    }
+    const a = data.areas.find(a => re.test(a.name || ''));
+    if (a) { const r = toPts(a.rings[0]); stops.push({ name: label, x: r.reduce((s, p) => s + p[0], 0) / r.length, z: r.reduce((s, p) => s + p[1], 0) / r.length, yaw: 0 }); }
+  }
+  if (parkville) {
+    stops.forEach((stop, i) => $('destination').add(new Option(stop.name, String(i))));
+    $('destination').addEventListener('change', e => {
+      if (e.target.value === '') return;
+      arrive(stops[Number(e.target.value)]);
+      e.target.value = '';
+      canvas.focus();
+    });
+    arrive(stops[1]);
+  } else {
+    $('destination').hidden = true;
+    arrive({ x: 0, z: 0, yaw: 0 });
+  }
+
+  // time of day: a menu, and T steps through the presets
+  PRESETS.forEach(([value, label]) => $('daytime').add(new Option(label, value)));
+  const setTime = value => { daytime.setMode(value); $('daytime').value = value; };
+  $('daytime').addEventListener('change', e => { setTime(e.target.value); canvas.focus(); });
+  addEventListener('keydown', e => {
+    if (e.code !== 'KeyT' || e.target.tagName === 'SELECT') return;
+    const i = PRESETS.findIndex(([v]) => v === daytime.mode);
+    setTime(PRESETS[(i + 1) % PRESETS.length][0]);
+  });
+
+  const minimap = createMinimap($('minimap'), { data, field, groundCanvas: ground.texture.image, stops: parkville ? stops : [] });
+
+  // place names: the smallest named area under the player, at most 4 times a second
+  const named = data.areas.filter(a => a.name).map(a => ({ name: a.name, rings: a.rings.map(toPts) })).map(a => ({ ...a, size: Math.abs(area(a.rings[0])) })).sort((a, b) => a.size - b.size);
+  let placeAt = 0;
+  const place = t => {
+    if (t - placeAt < 250) return; placeAt = t;
+    const p = player.pos, b = buildings.grid.at(p.x, p.z).find(b => b.name && inside(b.rings, p.x, p.z));
+    const closeToStop = lastStop && Math.hypot(p.x - lastStop.x, p.z - lastStop.z) < 14;
+    const here = (closeToStop && lastStop.name) || b?.name || named.find(a => inside(a.rings, p.x, p.z))?.name || '';
+    if ($('place').textContent !== here) $('place').textContent = here;
+    const clock = daytime.clock();
+    if ($('clock').textContent !== clock) $('clock').textContent = clock;
+  };
+
+  const resize = () => {
+    const w = innerWidth || 1280, h = innerHeight || 800; // a hidden pane can report 0x0
+    renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+    post.setSize(w, h);
+    night.resize(h * renderer.getPixelRatio(), camera.fov);
+  };
+  addEventListener('resize', resize); resize();
+
+  // title screen: a slow, high orbit over the Old Quad and South Lawn
+  let intro = parkville, introTime = 0;
+  const focus = new THREE.Vector3();
+  const frame = dt => {
+    daytime.update(dt);
+    player.update(dt);
+    const fc = window.toolkit?.freeCam; // debug: a free camera { pos: [x, y, z], at: [x, y, z] }
+    if (fc) { camera.position.set(...fc.pos); camera.lookAt(...fc.at); }
+    else if (intro) {
+      introTime += dt;
+      const angle = 2.2 + introTime * 0.025;
+      camera.position.set(-40 + 210 * Math.sin(angle), 95 + Math.sin(introTime * 0.1) * 8, -10 + 210 * Math.cos(angle));
+      camera.lookAt(-40, 8, -10);
+      player.rig.visible = false;
+      player.shadow.visible = false;
+    }
+    for (const tuft of lawn.children) {
+      const { center, radius } = tuft.geometry.boundingSphere;
+      tuft.visible = center.distanceToSquared(camera.position) < (46 + radius) ** 2;
+    }
+    focus.copy(intro && !fc ? new THREE.Vector3(-40, 2, -10) : player.pos);
+    sunlight.update(focus, performance.now());
+    sky.update(camera.position); trees.update(camera.position);
+    place(performance.now());
+    if (!intro) minimap.draw(player.pos, player.state.camYaw);
+    post.render(scene, camera, U.uNight.value);
+  };
+  sunlight.capture(player.pos);
+  const info = { name, buildings: buildings.stats, landmarks: landmarks.stats, trees: trees.stats, streets: streets.stats };
+  installDebug({ renderer, frame, player, heightAt, info });
+  Object.assign(window.toolkit, { daytime, scene, camera, THREE });
+  console.info('toolkit: built', info);
+
+  let last = performance.now();
+  renderer.setAnimationLoop(t => { frame(Math.min(0.1, (t - last) / 1000)); last = t; });
+  clearTimeout(slow);
+  bar(1, '');
+  $('status').hidden = true;
+  $('loading').classList.add('ready');
+  $('enter').hidden = false;
+  $('enter').addEventListener('click', () => {
+    intro = false;
+    player.shadow.visible = true;
+    $('loading').classList.add('done');
+    setTimeout(() => $('hint').classList.add('faded'), 9000);
+    canvas.focus();
+    if (matchMedia('(pointer: fine)').matches) canvas.requestPointerLock?.()?.catch(() => {});
+  });
+}
+
+main().catch(e => { console.error(e); if (!$('loading').classList.contains('error')) fail(`Something went wrong: ${e.message}`); });

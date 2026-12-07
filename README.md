@@ -1,0 +1,36 @@
+﻿# Parkville on Foot
+
+A walkable 3D preview of the University of Melbourne’s Parkville campus, centred on Old Quadrangle and South Lawn. Explore on foot or by bike in golden-hour light, with mapped street details including benches, bike racks, kerbs, crossings, and tram tracks. Building footprints, paths, and street fixture locations come from OpenStreetMap. Ground elevations come from Open-Meteo’s Copernicus DEM.
+
+**[Play Parkville on Foot](https://xiguahope1.github.io/unimelb-simulator/)**
+
+## Preview
+
+Run `python tools/serve.py 5390`, then open [the local preview](http://127.0.0.1:5390/). Three.js and the baked campus map are served locally.
+
+For a phone on the same Wi-Fi, run `python tools/serve.py 5391 --lan` and open `http://<computer-local-ip>:5391/` on the phone.
+
+## Controls
+
+- Desktop uses WASD or arrows to move, mouse to look, Shift to sprint, Space to jump, B to mount or dismount, T to change the time of day, and Esc to release the mouse. Click the view to capture the mouse again.
+- Touch uses the joystick to move, drag on the view to look, and on-screen buttons to sprint, jump, or mount the bike.
+- The Go to menu jumps to Old Quadrangle, South Lawn, Baillieu Library, Arts West, the Melbourne School of Design, Wilson Hall, University Oval, Ormond and Trinity colleges, Melbourne Connect and more.
+- The time menu follows Melbourne's real clock by default (sun position, lit windows and street lamps after dark), or jumps to sunrise, midday, golden hour, dusk or night.
+
+## Publish with GitHub Pages
+
+1. Keep `index.html`, `src/`, `vendor/`, and `data/` at the root of the `main` branch.
+2. In the repository, open **Settings → Pages** and select **Deploy from a branch**.
+3. Select **main** and **/(root)**, then click **Save**. [GitHub Pages publishing guide](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
+
+Future pushes to `main` update the published site. GitHub Pages serves the static files directly, so the Python preview server is only needed for local development. [GitHub Pages deployment overview](https://docs.github.com/en/get-started/start-your-journey/deploying-your-website-automatically)
+
+## Rebuild the map
+
+```sh
+python tools/fetch_campus.py --name parkville --center=-37.7983,144.9610 --radius 900 --grid 40
+```
+
+The browser reads `data/parkville.json` directly. Add `?data=sample` to use the synthetic starter map. Use `window.toolkit` for camera placement, screenshots, and frame timing during development.
+
+See [the design brief](DESIGN.md) for the preview’s scope and art direction.

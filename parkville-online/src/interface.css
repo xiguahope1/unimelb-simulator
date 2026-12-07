@@ -1,0 +1,48 @@
+﻿:root {
+  color-scheme: light;
+  font: 15px/1.35 system-ui, sans-serif;
+  color: #20342d;
+  background: #c4dfef;
+}
+* { box-sizing: border-box; }
+body { margin: 0; overflow: hidden; }
+#view { display: block; width: 100vw; height: 100dvh; outline: none; touch-action: none; }
+.panel { background: #f9f2e6ef; border: 1px solid #fffbf2; border-radius: 10px; box-shadow: 0 3px 20px #162e2327; }
+.masthead { position: fixed; top: 18px; left: 18px; padding: 11px 17px; pointer-events: none; }
+p { margin: 0 0 2px; font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; }
+h1, h2 { margin: 0; font-family: Georgia, serif; font-weight: 500; }
+h1 { font-size: 1.55rem; }
+.tools { position: fixed; top: 18px; right: 18px; padding: 6px; display: flex; gap: 5px; }
+button, select { min-height: 40px; border: 1px solid #20342d3a; border-radius: 6px; padding: 0 10px; color: inherit; font: inherit; background: #fffaf2; cursor: pointer; }
+button[aria-pressed="true"], #enter { background: #29493c; border-color: #29493c; color: #fffaf2; }
+#place { position: fixed; left: 50%; transform: translateX(-50%); bottom: 66px; padding: 7px 12px; pointer-events: none; }
+#place:empty { display: none; }
+#hint { position: fixed; bottom: 16px; left: 18px; padding: 8px 12px; font-size: .8rem; pointer-events: none; }
+#credit { position: fixed; right: 8px; bottom: max(5px, env(safe-area-inset-bottom)); padding: 3px 6px; border-radius: 4px; background: #f9f2e6ef; color: inherit; font-size: .68rem; }
+#loading { position: fixed; inset: 0; display: grid; place-items: center; background: #19322562; }
+#loading.done { display: none; }
+.welcome { width: min(490px, calc(100% - 32px)); padding: clamp(22px, 6vw, 48px); }
+.welcome h2 { font-size: clamp(2rem, 7vw, 3.7rem); line-height: 1; margin: 5px 0 24px; }
+.track { height: 3px; background: #29493c33; }
+#bar { height: 100%; background: #29493c; transform: scaleX(0); transform-origin: left; }
+#status { margin-top: 12px; }
+#enter { padding-inline: 18px; }
+#joystick, .touch-actions { display: none; }
+@media (any-pointer: coarse) {
+  #hint { display: none; }
+  #joystick {
+    display: grid; place-items: center; position: fixed; left: 18px; bottom: 35px;
+    width: 105px; height: 105px; border: 1px solid #fff8; border-radius: 50%;
+    background: #1c302957; touch-action: none;
+  }
+  #joystick span { width: 40px; height: 40px; border-radius: 50%; background: #fff9; pointer-events: none; }
+  .touch-actions { display: flex; gap: 6px; position: fixed; right: 16px; bottom: 35px; touch-action: none; }
+  .touch-actions button { min-height: 48px; background: #fffaf2db; }
+  #place { bottom: 155px; }
+}
+@media (max-width: 630px) {
+  .masthead { top: 10px; left: 10px; padding: 7px 10px; }
+  h1 { font-size: 1.25rem; }
+  .masthead p { font-size: .6rem; }
+  .tools { top: 68px; right: 10px; }
+}

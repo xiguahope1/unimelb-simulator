@@ -1,0 +1,67 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Parkville on Foot</title>
+<link rel="icon" href="data:,">
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three/three.module.js",
+  "three/addons/": "./vendor/three/addons/"
+} }
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="src/interface.css">
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="3D campus view"></canvas>
+
+<div id="minimap" class="hud" aria-hidden="true">
+  <canvas></canvas>
+  <div id="place" role="status"></div>
+  <div class="area">Parkville campus</div>
+</div>
+
+<div id="time" class="hud" role="status">
+  <div id="clock"></div>
+  <div id="weather">Melbourne</div>
+</div>
+
+<nav class="hud tools" aria-label="Campus controls">
+  <select id="destination" aria-label="Jump to a landmark">
+    <option value="" selected>Go to…</option>
+  </select>
+  <select id="daytime" aria-label="Time of day"></select>
+  <button id="bike" type="button" aria-pressed="false">Bike</button>
+</nav>
+
+<div id="hint" class="hud"><kbd>WASD</kbd> walk <kbd>Shift</kbd> sprint <kbd>Space</kbd> jump <kbd>B</kbd> bike <kbd>T</kbd> time of day <kbd>Esc</kbd> mouse</div>
+<a id="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
+<div id="joystick" aria-label="Touch movement"><span></span></div>
+<div class="touch-actions">
+  <button id="run" type="button">Sprint</button>
+  <button id="jump" type="button">Jump</button>
+</div>
+
+<div id="loading">
+  <div class="welcome">
+    <p class="kicker">University of Melbourne · Parkville</p>
+    <h2>Parkville on Foot</h2>
+    <div id="progress" class="track"><div id="bar"></div></div>
+    <div id="status" role="status">Loading the campus</div>
+    <button id="enter" type="button" hidden>Explore campus</button>
+  </div>
+</div>
+<script>
+  // A broken module import cannot report its own error.
+  setTimeout(() => {
+    const status = document.getElementById('status');
+    if (status.textContent === 'Loading the campus') status.textContent = 'Campus files are taking longer than expected. Try reloading.';
+  }, 12000);
+</script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
