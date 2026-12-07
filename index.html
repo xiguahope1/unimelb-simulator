@@ -14,8 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Inter:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="src/interface.css">
-<link rel="stylesheet" href="src/interface.css">
+<link rel="stylesheet" href="src/interface.css?v=9">
 <script defer src="/_vercel/insights/script.js"></script>
 </head>
 <body>
@@ -40,6 +39,14 @@
   <button id="bike" type="button" aria-pressed="false">Bike</button>
 </nav>
 
+<aside id="walk" class="hud walk" aria-label="Campus walk" hidden>
+  <div>
+    <strong id="walk-target" aria-live="polite"></strong>
+    <span id="walk-distance"></span>
+  </div>
+  <button id="walk-end" type="button" aria-label="End campus walk">End walk</button>
+</aside>
+
 <div id="hint" class="hud"><kbd>WASD</kbd> walk <kbd>Shift</kbd> sprint <kbd>Space</kbd> jump <kbd>B</kbd> bike <kbd>T</kbd> time of day <kbd>Esc</kbd> mouse</div>
 <div class="map-credits">
   <a id="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
@@ -56,7 +63,10 @@
     <h2>Parkville on Foot</h2>
     <div id="progress" class="track"><div id="bar"></div></div>
     <div id="status" role="status">Loading the campus</div>
-    <button id="enter" type="button" hidden>Explore campus</button>
+    <div class="welcome-actions">
+      <button id="start-walk" type="button" hidden>Start campus walk</button>
+      <button id="enter" type="button" hidden>Explore freely</button>
+    </div>
   </div>
 </div>
 <script>
@@ -66,6 +76,6 @@
     if (status.textContent === 'Loading the campus') status.textContent = 'Campus files are taking longer than expected. Try reloading.';
   }, 12000);
 </script>
-<script type="module" src="src/main.js?v=7"></script>
+<script type="module" src="src/main.js?v=9"></script>
 </body>
 </html>
