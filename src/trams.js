@@ -6,6 +6,7 @@ import { paint, solidMaterial } from './look.js';
 const SPEED = 8; // metres per second
 const HEADWAY = 18; // maximum seconds between cars in each direction
 const LINCOLN_SQUARE = [213, 456];
+const ELIZABETH_STREET = [-293, 470];
 
 // Start points of connected Swanston Street and Elgin Street track sections, in travel order.
 const SWANSTON = [
@@ -13,10 +14,25 @@ const SWANSTON = [
   [[1135, -4003.5], [572.5, -132.4], [324.7, -152.4], [285, 100.2]],
 ];
 
+// Elizabeth Street continues north onto Royal Parade through the Haymarket tracks.
+const ELIZABETH = [
+  [[-125, 904.5], [-319.8, 372.2], [-304.4, 156.9]],
+  [[-47.3, -2343.9], [-301.3, 157.5], [-316.7, 370.7]],
+];
+const ROUTES = [
+  ...SWANSTON.map((sections, direction) => ({ sections, reference: LINCOLN_SQUARE, direction })),
+  ...ELIZABETH.map((sections, direction) => ({ sections, reference: ELIZABETH_STREET, direction })),
+];
+
 export function buildTrams(data, field) {
   const group = new THREE.Group();
-  const lines = new Map((data.streetLines || []).filter(line => line.k === 'tram')
-    .map(line => [line.p.slice(0, 2).join(','), line.p]));
+  const lines = new Map();
+  for (const line of data.streetLines || []) {
+    if (line.k !== 'tram') continue;
+    const start = line.p.slice(0, 2).join(',');
+    if (!lines.has(start)) lines.set(start, []);
+    lines.get(start).push(line.p);
+  }
   const material = solidMaterial();
   const box = (width, height, length, x, y, z, color) =>
     paint(new THREE.BoxGeometry(width, height, length).translate(x, y, z), color);
@@ -33,8 +49,13 @@ export function buildTrams(data, field) {
     ...[-2.75, 2.75].map(z => box(2.08, 0.55, 1.29, 0, 0.31, z, '#343e40')),
   ]);
   const trams = [];
-  for (const [direction, route] of SWANSTON.entries()) {
-    const sections = route.map(point => lines.get(point.join(',')));
+  for (const { sections: route, reference, direction } of ROUTES) {
+    // At a junction, select the branch that connects to the next route section.
+    const sections = route.map((point, i) => {
+      const options = lines.get(point.join(',')) || [];
+      const next = route[i + 1]?.join(',');
+      return next ? options.find(line => line.slice(-2).join(',') === next) : options[0];
+    });
     if (sections.some(line => !line)) continue;
     const points = sections.flatMap((line, i) => toPts(i ? line.slice(2) : line));
     const south = field.z0 + field.D + 32, north = field.z0 - 32;
@@ -53,11 +74,11 @@ export function buildTrams(data, field) {
       total += length;
     }
     if (!total) continue;
-    // Initialise a car near Lincoln Square, then space the fleet evenly on the route.
+    // Initialise a car near the route’s reference point, then space the fleet evenly on the route.
     let nearest = Infinity;
     let passingDistance = 0;
     for (const segment of segments) {
-      const [x, z, squared] = closest(...LINCOLN_SQUARE, segment.x, segment.z, segment.ex, segment.ez);
+      const [x, z, squared] = closest(...reference, segment.x, segment.z, segment.ex, segment.ez);
       if (squared >= nearest) continue;
       nearest = squared;
       passingDistance = segment.start + Math.hypot(x - segment.x, z - segment.z);

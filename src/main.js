@@ -11,7 +11,7 @@ import { paintGround } from './ground.js';
 import { buildBuildings } from './buildings.js?v=5';
 import { buildTrees } from './trees.js?v=6';
 import { buildStreets } from './streets.js';
-import { buildTrams } from './trams.js?v=4';
+import { buildTrams } from './trams.js?v=10';
 import { buildLawn } from './lawn.js';
 import { createSunlight } from './sunlight.js?v=5';
 import { buildSky } from './sky.js';
