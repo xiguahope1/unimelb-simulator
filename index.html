@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Inter:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="src/interface.css?v=13">
+<link rel="stylesheet" href="src/interface.css?v=18">
 <script defer src="/_vercel/insights/script.js"></script>
 </head>
 <body>
@@ -36,8 +36,18 @@
     <option value="" selected>Go to…</option>
   </select>
   <select id="daytime" aria-label="Time of day"></select>
+  <button id="character-view" type="button" aria-label="Customise character" aria-expanded="false" aria-controls="character-options">Character</button>
   <button id="bike" type="button" aria-pressed="false">Bike</button>
 </nav>
+
+<aside id="character-options" class="hud character-options" aria-label="Customise character" hidden>
+  <div class="character-heading">
+    <h2>Customise character</h2>
+    <button type="button" id="character-close">Done</button>
+  </div>
+  <div id="character-fields"></div>
+  <button type="button" id="character-reset">Reset to default</button>
+</aside>
 
 <aside id="walk" class="hud walk" aria-label="Campus walk" hidden>
   <div>
@@ -82,6 +92,6 @@
     if (status.textContent === 'Loading the campus') status.textContent = 'Campus files are taking longer than expected. Try reloading.';
   }, 12000);
 </script>
-<script type="module" src="src/main.js?v=16"></script>
+<script type="module" src="src/main.js?v=19"></script>
 </body>
 </html>
