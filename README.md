@@ -1,14 +1,14 @@
-﻿# Parkville on Foot
+# Parkville on Foot
 
-A walkable 3D preview of the University of Melbourne’s Parkville campus, centred on Old Quadrangle and South Lawn. Explore on foot or by bike in golden-hour light, with mapped street details including benches, bike racks, kerbs, crossings, and tram tracks. Building footprints, paths, and street fixture locations come from OpenStreetMap. Ground elevations come from Open-Meteo’s Copernicus DEM.
+A walkable 3D preview of the University of Melbourne’s Parkville campus, centred on Old Quadrangle and South Lawn. Explore on foot or by bike in golden-hour light, with mapped street details including benches, bike racks, kerbs, crossings, and tram tracks. Building footprints, roof heights and stepped building sections are adapted from the City of Melbourne’s [2023 Building Footprints](https://data.melbourne.vic.gov.au/explore/dataset/2023-building-footprints/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). OpenStreetMap supplies building names, fallback footprints, paths and street fixtures. Ground elevations come from Open-Meteo’s Copernicus DEM. Façades and some roof shapes are modelled approximations.
 
-**[Play Parkville on Foot](https://xiguahope1.github.io/unimelb-simulator/)**
+**[Play the previously published version](https://xiguahope1.github.io/unimelb-simulator/)**
 
 ## Preview
 
-Run `python tools/serve.py 5390`, then open [the local preview](http://127.0.0.1:5390/). Three.js and the baked campus map are served locally.
+Run `python3 tools/serve.py 5390`, then open [the local preview](http://127.0.0.1:5390/). Three.js and the baked campus map are served locally.
 
-For a phone on the same Wi-Fi, run `python tools/serve.py 5391 --lan` and open `http://<computer-local-ip>:5391/` on the phone.
+For a phone on the same Wi-Fi, run `python3 tools/serve.py 5391 --lan` and open `http://<computer-local-ip>:5391/` on the phone.
 
 ## Controls
 
@@ -28,7 +28,9 @@ Future pushes to `main` update the published site. GitHub Pages serves the stati
 ## Rebuild the map
 
 ```sh
-python tools/fetch_campus.py --name parkville --center=-37.7983,144.9610 --radius 900 --grid 40
+python3 tools/fetch_campus.py --name parkville --center=-37.7983,144.9610 --radius 900 --grid 40
+python3 -m pip install 'shapely>=2.1,<3'
+python3 tools/apply_building_survey.py data/parkville.json
 ```
 
 The browser reads `data/parkville.json` directly. Add `?data=sample` to use the synthetic starter map. Use `window.toolkit` for camera placement, screenshots, and frame timing during development.
