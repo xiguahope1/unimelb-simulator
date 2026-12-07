@@ -163,9 +163,11 @@ function fixHeight(b) {
 export function buildBuildings(data, heightAt, skip = new Set(), plain = () => false) {
   for (const b of data.buildings) b.h = fixHeight(b);
   const chunks = new Map(), grid = new Grid(16), records = [];
+  const shells = data.buildingShells || [];
+  const shellStructures = new Set(shells.map(b => b.structure));
   let extruded = 0;
   const hsl = {};
-  for (const b of data.buildings) {
+  for (const b of [...data.buildings, ...shells]) {
     const rings = b.rings.map(toPts), outer = rings[0];
     // level pad: median ground along the outline (sampled every ~4 m)
     const g = [];
@@ -180,10 +182,12 @@ export function buildBuildings(data, heightAt, skip = new Set(), plain = () => f
     const top = base + b.h;
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (const [x, z] of outer) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
-    const rec = { id: b.id, name: b.name, rings, base, top, h: b.h, offset, survey: b.survey, box: [x0, z0, x1, z1] };
-    records.push(rec);
-    grid.add(rec, x0, z0, x1, z1);
-    if (skip.has(b.id)) continue;
+    if (!b.caps) {
+      const rec = { id: b.id, name: b.name, rings, base, top, h: b.h, offset, survey: b.survey, box: [x0, z0, x1, z1] };
+      records.push(rec);
+      grid.add(rec, x0, z0, x1, z1);
+      if (b.coveredBySurvey || skip.has(b.id) || shellStructures.has(b.structure)) continue;
+    }
     extruded++;
 
     const key = `${Math.floor((x0 + x1) / 2 / CHUNK)},${Math.floor((z0 + z1) / 2 / CHUNK)}`;
@@ -211,7 +215,10 @@ export function buildBuildings(data, heightAt, skip = new Set(), plain = () => f
       cap(B, ins, top, rgb(palette.roof, 0.94 + j * 0.12));
     } else {
       for (const r of rings) walls(B, r, foot, top, base, top - base, wall, plain(b) || b.h < 2.4 ? 2 : 1, style);
-      cap(B, rings, top, rgb(palette.roof));
+      const roof = rgb(palette.roof);
+      if (b.caps) {
+        for (const face of b.caps) cap(B, face.map(toPts), top, roof);
+      } else cap(B, rings, top, roof);
     }
   }
 
