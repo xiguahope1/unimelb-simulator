@@ -101,23 +101,10 @@ body:has(#loading:not(.done)) .map-credits { z-index: 1; }
   .tools { top: auto; right: 10px; bottom: 160px; flex-direction: column; align-items: flex-end; }
 }
 
-/* A warm printed-map palette for the title and walk directions. */
-#loading.ready:not(.done) {
-  background: linear-gradient(90deg, #131e18eb 0%, #18271da8 35%, #17251925 72%);
-  justify-items: start;
-  text-align: left;
-}
-#loading.ready .welcome { margin-left: clamp(12px, 7vw, 115px); width: min(630px, 86vw); }
-#loading.ready .welcome h2 { font-weight: 600; letter-spacing: -.045em; text-transform: none; line-height: .91; }
-#loading.ready .kicker { color: #ffdf9c; letter-spacing: .13em; }
-#loading.ready .track { display: none; }
-.welcome-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 24px; }
-#start-walk, #enter {
-  margin: 0; padding: 0 24px; min-height: 46px; font-size: .86rem;
-  letter-spacing: .01em; text-transform: none;
-}
-#start-walk { background: #f6d991; color: #202b21; border-color: #f6d991; font-weight: 700; }
-#start-walk:hover { background: #ffe6ab; border-color: #ffe6ab; }
+/* Centre both entry options under the original title. */
+.welcome-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 26px; }
+#enter, #start-walk { margin: 0; }
+#start-walk { min-height: 44px; padding: 0 22px; text-transform: uppercase; letter-spacing: .16em; }
 .walk {
   left: 18px; bottom: 21px; display: flex; align-items: center; gap: 16px;
   min-width: 240px; padding: 10px 12px; border: 1px solid #f6d99163;
@@ -129,7 +116,5 @@ body:has(#loading:not(.done)) .map-credits { z-index: 1; }
 #walk-end { margin-left: auto; min-height: 30px; letter-spacing: 0; white-space: nowrap; }
 @media (any-pointer: coarse) { .walk { bottom: 151px; } }
 @media (max-width: 700px) {
-  #loading.ready .welcome h2 { font-size: clamp(3.1rem, 14vw, 5rem); }
-  #loading.ready:not(.done) { background: linear-gradient(90deg,#131e18e6,#18271d65); }
   .walk { max-width: calc(100vw - 124px); min-width: 0; gap: 8px; font-size: .8rem; }
 }
