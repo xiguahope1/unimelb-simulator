@@ -7,7 +7,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { palette, paint, solidMaterial } from '../look.js';
 import exampleTower from './example.js';
 import oldQuad from './old-quad.js';
-import oldArts from './old-arts.js';
+import oldArts, { surveyedClockTower } from './old-arts.js';
 import baillieu from './baillieu.js';
 import { artsWest, melbourneSchoolOfDesign } from './modern.js';
 
@@ -30,6 +30,18 @@ export const FACADES = {
   w22871271: artsWest,
   w301866004: melbourneSchoolOfDesign,
 };
+
+export function facadeFor(building) {
+  if (building.survey) {
+    if (building.h < 4) return;
+    if (/^Arts West/.test(building.name || '')) return artsWest;
+    if (building.id === 'w22952361') return;
+    if (building.id === 'city-32990-0') return surveyedClockTower;
+    if (/^Old Quadrangle/.test(building.name || '')) return oldQuad;
+    if (building.id === 'r5668278') return bluestoneGothic; // Joined Ormond College wings.
+  }
+  return FACADES[building.id];
+}
 
 // Glass and window-recess colours used by the builders: these light up as rooms after dark.
 const GLASS = ['#687179', '#45605b', '#5b716b', '#697b70', '#3f5055', '#364a50', '#43545a', '#424643', '#4c4942'].map(c => new THREE.Color(c));
@@ -55,7 +67,7 @@ export function buildLandmarks(records, heightAt) {
   const material = solidMaterial(), group = new THREE.Group(), built = [];
   material.defines = { GLOW: '' };
   for (const rec of records) {
-    const build = LANDMARKS[rec.id] || FACADES[rec.id];
+    const build = LANDMARKS[rec.id] || facadeFor(rec);
     if (!build) continue;
     try {
       const obj = build({ THREE, building: rec, heightAt, palette, paint, mergeGeometries, material });
