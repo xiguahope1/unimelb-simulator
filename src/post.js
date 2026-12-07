@@ -61,7 +61,7 @@ export function createPost(renderer) {
       composite.uniforms.uAspect.value = w / h;
     },
     // night: 0..1, blooms the lamps and windows harder after dark
-    render(world, view, night = 0) {
+    render(world, view, night = 0, bloomScale = 1) {
       renderer.setRenderTarget(main);
       renderer.render(world, view);
       bright.uniforms.tSrc.value = main.texture;
@@ -71,7 +71,7 @@ export function createPost(renderer) {
         blur.uniforms.tSrc.value = a.texture; blur.uniforms.uDir.value.set(s / a.width, 0); draw(blur, b);
         blur.uniforms.tSrc.value = b.texture; blur.uniforms.uDir.value.set(0, s / a.height); draw(blur, a);
       }
-      composite.uniforms.uBloom.value = 0.45 + 0.55 * night;
+      composite.uniforms.uBloom.value = (0.45 + 0.55 * night) * bloomScale;
       draw(composite, null);
     },
   };

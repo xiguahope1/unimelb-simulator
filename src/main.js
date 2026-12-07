@@ -17,7 +17,7 @@ import { createSunlight } from './sunlight.js?v=5';
 import { buildSky } from './sky.js';
 import { buildNight } from './night.js';
 import { createDaytime, PRESETS } from './daytime.js';
-import { createPost } from './post.js';
+import { createPost } from './post.js?v=8';
 import { createMinimap } from './minimap.js?v=3';
 import { createPlaceDirectory } from './places.js';
 import { createPlayer } from './player.js';
@@ -246,7 +246,9 @@ async function main() {
     if ($('clock').textContent !== clock) $('clock').textContent = clock;
   };
 
-  let intro = parkville, titleNeedsFrame = true;
+  let intro = parkville, introTime = 0;
+  const gameplayNear = camera.near;
+  if (intro) camera.near = 12;
   const titleFocus = new THREE.Vector3(-40, 2, -10);
   const titleTarget = new THREE.Vector3(-40, 8, -10);
   const resize = () => {
@@ -254,7 +256,6 @@ async function main() {
     renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
     post.setSize(w, h);
     night.resize(h * renderer.getPixelRatio(), camera.fov);
-    titleNeedsFrame = true;
   };
   addEventListener('resize', resize); resize();
 
@@ -262,10 +263,11 @@ async function main() {
     const fc = window.toolkit?.freeCam; // debug: a free camera { pos: [x, y, z], at: [x, y, z] }
     const title = intro && !fc;
     if (title) {
-      // Present the same frame until resize or play so distant geometry and shadows cannot shimmer.
-      if (!titleNeedsFrame) return;
-      titleNeedsFrame = false;
-      camera.position.set(130, 95, -134);
+      introTime += dt;
+      trams.update(dt);
+      // A tighter near plane improves depth precision in the aerial view.
+      const angle = 2.2 + introTime * 0.025;
+      camera.position.set(-40 + 210 * Math.sin(angle), 95, -10 + 210 * Math.cos(angle));
       camera.lookAt(titleTarget);
       player.rig.visible = false;
       player.shadow.visible = false;
@@ -276,18 +278,17 @@ async function main() {
       if (fc) {
         camera.position.set(...fc.pos);
         camera.lookAt(...fc.at);
-        titleNeedsFrame = true;
       }
     }
     for (const tuft of lawn.children) {
       const { center, radius } = tuft.geometry.boundingSphere;
       tuft.visible = center.distanceToSquared(camera.position) < (46 + radius) ** 2;
     }
-    sunlight.update(title ? titleFocus : player.pos, performance.now());
+    if (!title) sunlight.update(player.pos, performance.now());
     sky.update(camera.position); trees.update(camera.position);
     place(performance.now());
     if (!intro) minimap.draw(player.pos, player.state.camYaw);
-    post.render(scene, camera, U.uNight.value);
+    post.render(scene, camera, U.uNight.value, title ? 0.45 : 1);
   };
   sunlight.capture(intro ? titleFocus : player.pos);
   const info = { name, buildings: buildings.stats, landmarks: landmarks.stats, trees: trees.stats, streets: streets.stats };
@@ -304,6 +305,8 @@ async function main() {
   $('enter').hidden = false;
   $('enter').addEventListener('click', () => {
     intro = false;
+    camera.near = gameplayNear;
+    camera.updateProjectionMatrix();
     player.shadow.visible = true;
     $('loading').classList.add('done');
     setTimeout(() => $('hint').classList.add('faded'), 9000);
