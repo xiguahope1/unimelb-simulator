@@ -18,9 +18,10 @@ import { buildSky } from './sky.js';
 import { buildNight } from './night.js';
 import { createDaytime, PRESETS } from './daytime.js';
 import { createPost } from './post.js?v=8';
-import { createMinimap } from './minimap.js?v=3';
+import { createMinimap } from './minimap.js?v=9';
+import { createCampusWalk } from './campus-walk.js';
 import { createPlaceDirectory } from './places.js';
-import { createPlayer } from './player.js';
+import { createPlayer } from './player.js?v=9';
 import { installDebug } from './debug.js';
 import { U } from './look.js';
 import { LANDMARKS, facadeFor, buildLandmarks } from './landmarks/index.js?v=5';
@@ -77,6 +78,9 @@ async function main() {
   const directory = name === 'parkville'
     ? fetch('data/parkville-places.json').then(res => res.ok ? res.json() : undefined).catch(() => undefined)
     : Promise.resolve();
+  const route = name === 'parkville'
+    ? fetch('data/campus-walk.json').then(res => res.ok ? res.json() : []).catch(() => [])
+    : Promise.resolve([]);
   const data = await load(name);
   const credit = data.credits.find(c => c.includes('OpenStreetMap'));
   $('credit').textContent = (credit || data.credits[0]) + ' · Not affiliated with the University of Melbourne';
@@ -98,7 +102,8 @@ async function main() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 0.3, 9000);
   const daytime = createDaytime();
-  daytime.update(0);
+  if (name === 'parkville') daytime.setMode('golden');
+  daytime.update(1);
 
   bar(0.45, 'Terrain and ground'); await tick();
   const field = makeHeightField(data.terrain), { heightAt } = field;
@@ -186,6 +191,10 @@ async function main() {
     }
   }
   const places = createPlaceDirectory(await directory);
+  const walk = createCampusWalk(await route, {
+    panel: $('walk'), target: $('walk-target'), distance: $('walk-distance'), end: $('walk-end'),
+  });
+  $('walk-end').addEventListener('click', () => canvas.focus());
   if (parkville) {
     const destinations = [];
     const select = $('destination');
@@ -204,6 +213,7 @@ async function main() {
     addGroup('Streets and paths', places.streets);
     $('destination').addEventListener('change', e => {
       if (e.target.value === '') return;
+      walk.stop();
       arrive(destinations[Number(e.target.value)]);
       e.target.value = '';
       canvas.focus();
@@ -217,6 +227,7 @@ async function main() {
   // time of day: a menu, and T steps through the presets
   PRESETS.forEach(([value, label]) => $('daytime').add(new Option(label, value)));
   const setTime = value => { daytime.setMode(value); $('daytime').value = value; };
+  $('daytime').value = daytime.mode;
   $('daytime').addEventListener('change', e => { setTime(e.target.value); canvas.focus(); });
   addEventListener('keydown', e => {
     if (e.code !== 'KeyT' || e.target.tagName === 'SELECT') return;
@@ -287,7 +298,10 @@ async function main() {
     if (!title) sunlight.update(player.pos, performance.now());
     sky.update(camera.position); trees.update(camera.position);
     place(performance.now());
-    if (!intro) minimap.draw(player.pos, player.state.camYaw);
+    if (!intro) {
+      walk.update(player.pos);
+      minimap.draw(player.pos, player.state.camYaw, walk.route);
+    }
     post.render(scene, camera, U.uNight.value, title ? 0.45 : 1);
   };
   sunlight.capture(intro ? titleFocus : player.pos);
@@ -303,7 +317,7 @@ async function main() {
   $('status').hidden = true;
   $('loading').classList.add('ready');
   $('enter').hidden = false;
-  $('enter').addEventListener('click', () => {
+  function begin() {
     intro = false;
     camera.near = gameplayNear;
     camera.updateProjectionMatrix();
@@ -312,7 +326,17 @@ async function main() {
     setTimeout(() => $('hint').classList.add('faded'), 9000);
     canvas.focus();
     if (matchMedia('(pointer: fine)').matches) canvas.requestPointerLock?.()?.catch(() => {});
-  });
+  }
+  $('enter').addEventListener('click', begin);
+  if (parkville && walk.startPoint) {
+    $('start-walk').hidden = false;
+    $('start-walk').addEventListener('click', () => {
+      const [x, z] = walk.startPoint;
+      arrive({ name: 'Swanston Street', x, z, yaw: -0.19 });
+      walk.start();
+      begin();
+    });
+  }
 }
 
 main().catch(e => { console.error(e); if (!$('loading').classList.contains('error')) fail(`Something went wrong: ${e.message}`); });

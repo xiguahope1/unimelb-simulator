@@ -5,14 +5,14 @@
 // - Collision is 2D against building footprints (cheap, exact enough), plus terrain height from heightAt(), so the
 //   player walks on the same surface the GPU draws.
 // - Footfalls are driven by distance travelled and the knees bend to follow the ankles.
-// - The camera sits over the shoulder at ~4.5 m and pulls in when a building or the ground is in the way (a short
+// - The camera sits over the shoulder at ~3.7 m and pulls in when a building or the ground is in the way (a short
 //   march along the view ray against the same footprints), snapping in fast and easing back out.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { palette, solidMaterial, paint } from './look.js';
 import { inside, closest } from './geom.js';
 
-const R = 0.35, WALK = 2.25, SPRINT = 4.8, DIST = 4.5, EYE = 1.55;
+const R = 0.35, WALK = 2.25, SPRINT = 4.8, DIST = 3.7, EYE = 1.55;
 
 const THIGH = 0.405, SHIN = 0.385, HIP_Y = 0.853, ANKLE_Y = 0.075;
 
@@ -358,7 +358,7 @@ export function createPlayer({ camera, dom, heightAt, buildings, streets, bounds
     for (let t = 0.3; t <= want; t += 0.25) { const p = pivot.clone().addScaledVector(dir, t); if (solid(p.x, p.y, p.z)) { free = Math.max(0.3, t - 0.3); break; } }
     st.camDist = free < st.camDist ? free : st.camDist + (free - st.camDist) * Math.min(1, dt * 3);
     camera.position.copy(pivot).addScaledVector(dir, st.camDist);
-    const shoulder = Math.min(0.9, st.camDist * 0.2);
+    const shoulder = Math.min(0.63, st.camDist * 0.17);
     const shoulderX = Math.cos(st.camYaw) * shoulder, shoulderZ = -Math.sin(st.camYaw) * shoulder;
     if (!solid(camera.position.x + shoulderX, camera.position.y, camera.position.z + shoulderZ)) {
       camera.position.x += shoulderX;

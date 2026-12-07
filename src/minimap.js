@@ -29,7 +29,7 @@ export function createMinimap(el, { data, field, groundCanvas, stops, places }) 
   };
 
   return {
-    draw(pos, camYaw) {
+    draw(pos, camYaw, route) {
       resize();
       const s = size, r = s / 2, k = r / VIEW; // canvas px per metre
       ctx.clearRect(0, 0, s, s);
@@ -39,6 +39,16 @@ export function createMinimap(el, { data, field, groundCanvas, stops, places }) 
       ctx.translate(r, r);
       ctx.rotate(camYaw); // heading up
       ctx.drawImage(base, (x0 - pos.x) * k, (z0 - pos.z) * k, W * k, D * k);
+      if (route?.length) {
+        ctx.beginPath();
+        for (let i = 0; i < route.length; i++) {
+          const [x, z] = route[i];
+          ctx[i ? 'lineTo' : 'moveTo']((x - pos.x) * k, (z - pos.z) * k);
+        }
+        ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+        ctx.strokeStyle = '#18332b'; ctx.lineWidth = s * 0.038; ctx.stroke();
+        ctx.strokeStyle = '#ffe490'; ctx.lineWidth = s * 0.02; ctx.stroke();
+      }
       for (const stop of stops) {
         ctx.beginPath(); ctx.arc((stop.x - pos.x) * k, (stop.z - pos.z) * k, Math.max(2.5, s * 0.022), 0, Math.PI * 2);
         ctx.fillStyle = '#0d2b45'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = s * 0.008; ctx.stroke();
