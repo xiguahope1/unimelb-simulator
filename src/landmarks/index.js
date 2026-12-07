@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { palette, paint, solidMaterial } from '../look.js';
 import exampleTower from './example.js';
 import oldQuad from './old-quad.js';
+import { hasParkvilleFacade, parkvilleFacade } from './parkville-facades.js';
 import oldArts, { surveyedClockTower } from './old-arts.js';
 import baillieu from './baillieu.js';
 import { artsWest, melbourneSchoolOfDesign } from './modern.js';
@@ -32,6 +33,7 @@ export const FACADES = {
 };
 
 export function facadeFor(building) {
+  if (building.caps) return hasParkvilleFacade(building) ? parkvilleFacade : undefined;
   if (building.survey) {
     if (building.h < 4) return;
     if (/^Arts West/.test(building.name || '')) return artsWest;
