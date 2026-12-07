@@ -1,4 +1,4 @@
-# Parkville on Foot
+# Unimelb Simulator: Parkville on Foot
 
 A walkable 3D preview of the University of Melbourne’s Parkville campus, centred on Old Quadrangle and South Lawn. Explore on foot or by bike in golden-hour light, with mapped street details including benches, bike racks, kerbs, crossings, and tram tracks. Building footprints, roof heights and stepped building sections are adapted from the City of Melbourne’s [2023 Building Footprints](https://data.melbourne.vic.gov.au/explore/dataset/2023-building-footprints/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). OpenStreetMap supplies building names, fallback footprints, paths and street fixtures. Ground elevations come from Open-Meteo’s Copernicus DEM. Façades and some roof shapes are modelled approximations.
 
