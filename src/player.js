@@ -109,44 +109,6 @@ export function createPlayer({ camera, dom, heightAt, buildings, streets, bounds
     rig.add(pants, shoe);
     return { side, pants, shoe };
   });
-  const dyes = {
-    skin: [skin, '#ab735a', '#cc957b', '#d79c7a'], hair: [hair], eyes: ['#3d3029'],
-    hoodie: [hoodie, cuff], jeans: ['#3d5068'], bag: ['#3c4248', '#30353a', '#2e2e30'],
-  };
-  const colourKey = c => [c.r, c.g, c.b].map(v => Math.round(v * 100000)).join(',');
-  const channels = new Map();
-  for (const [slot, colours] of Object.entries(dyes)) {
-    const base = new THREE.Color(colours[0]);
-    for (const hex of colours) {
-      const colour = new THREE.Color(hex);
-      channels.set(colourKey(colour), { slot, shade: [colour.r / base.r, colour.g / base.g, colour.b / base.b] });
-    }
-  }
-  const dyeGroups = [];
-  for (const mesh of [body, ...arms, ...legs.map(leg => leg.pants)]) {
-    const attr = mesh.geometry.attributes.color, groups = new Map();
-    const colour = new THREE.Color();
-    for (let i = 0; i < attr.count; i++) {
-      const channel = channels.get(colourKey(colour.fromBufferAttribute(attr, i)));
-      if (!channel) continue;
-      if (!groups.has(channel)) groups.set(channel, []);
-      groups.get(channel).push(i);
-    }
-    dyeGroups.push({ attr, groups });
-  }
-
-  function setAppearance(appearance) {
-    const colours = Object.fromEntries(Object.entries(dyes)
-      .map(([slot, defaults]) => [slot, new THREE.Color(appearance[slot] ?? defaults[0])]));
-    for (const { attr, groups } of dyeGroups) {
-      for (const [{ slot, shade }, indices] of groups) {
-        const { r, g, b } = colours[slot];
-        for (const i of indices) attr.setXYZ(i, Math.min(1, r * shade[0]), Math.min(1, g * shade[1]), Math.min(1, b * shade[2]));
-      }
-      attr.needsUpdate = true;
-    }
-  }
-
   function poseLeg({ side, pants, shoe }, hipY, hipZ, ankleY, ankleZ, pitch) {
     const x = side * 0.082;
     const dy = ankleY - hipY, dz = ankleZ - hipZ;
@@ -474,8 +436,7 @@ export function createPlayer({ camera, dom, heightAt, buildings, streets, bounds
   }
 
   return {
-    rig, shadow, pos, state: st, update, setAppearance,
-    setPortrait(enabled) { st.portrait = enabled && !st.riding; },
+    rig, shadow, pos, state: st, update,
     togglePortrait() { if (!st.riding) st.portrait = !st.portrait; },
     go(x, z) { st.portrait = false; pos.set(x, heightAt(x, z), z); st.vy = 0; st.ground = true; },
     look(yaw, pitch = st.camPitch) { st.camYaw = yaw; st.camPitch = pitch; },

@@ -22,8 +22,7 @@ import { createPost } from './post.js?v=8';
 import { createMinimap } from './minimap.js?v=9';
 import { createCampusWalk } from './campus-walk.js?v=12';
 import { createPlaceDirectory } from './places.js';
-import { createPlayer } from './player.js?v=18';
-import { setupCharacterOptions } from './character-options.js';
+import { createPlayer } from './player.js?v=17';
 import { installDebug } from './debug.js';
 import { U } from './look.js';
 import { LANDMARKS, facadeFor, buildLandmarks } from './landmarks/index.js?v=5';
@@ -149,10 +148,7 @@ async function main() {
     bounds: [field.x0 + 2, field.z0 + 2, field.x0 + field.W - 2, field.z0 + field.D - 2],
   });
   scene.add(player.rig, player.shadow);
-  setupCharacterOptions(player, canvas, {
-    panel: $('character-options'), toggle: $('character-view'), fields: $('character-fields'),
-    close: $('character-close'), reset: $('character-reset'),
-  });
+  $('character-view').addEventListener('click', () => { player.togglePortrait(); canvas.focus(); });
   let lastStop;
   function arrive(stop) {
     // Try nearby points first, then search farther when the mapped pin sits inside a large complex.
