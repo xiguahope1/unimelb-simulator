@@ -64,25 +64,6 @@ export function createPlayer({ camera, dom, heightAt, buildings, streets, bounds
     paint(new THREE.CapsuleGeometry(0.11, 0.2, 4, 10).scale(1.15, 1, 0.55).translate(0, 1.16, 0.15), '#3c4248'),  // daypack
     paint(new THREE.BoxGeometry(0.16, 0.12, 0.03).translate(0, 1.07, 0.215), '#30353a'),                            // pack pocket
   ]), mat);
-  const ponytail = new THREE.Mesh(mergeGeometries([
-    ellipsoid(0, 1.632, .097, .060, .052, .042, hair),
-    ellipsoid(0, 1.610, .132, .032, .028, .024, '#8a655c'),
-    paint(new THREE.CapsuleGeometry(.036, .102, 5, 12).rotateX(-.29)
-      .translate(0, 1.537, .155), hair),
-    ellipsoid(0, 1.465, .166, .028, .055, .027, hair),
-  ]), mat);
-  ponytail.visible = false;
-  body.add(ponytail);
-
-  const facePositions = body.geometry.attributes.position;
-  const jaw = [];
-  for (let i = 0; i < facePositions.count; i++) {
-    const y = facePositions.getY(i), z = facePositions.getZ(i);
-    if (y < 1.49 || y > 1.60 || z > -.013) continue;
-    const narrowing = .13 * Math.sin(Math.PI * (y - 1.49) / .11);
-    jaw.push({ i, x: facePositions.getX(i), narrowing });
-  }
-
   const arms = [-1, 1].map(side => {
     const arm = new THREE.Mesh(mergeGeometries([
       paint(new THREE.CapsuleGeometry(.051, .34, 4, 10).translate(0, -.202, 0), hoodie),
@@ -142,7 +123,7 @@ export function createPlayer({ camera, dom, heightAt, buildings, streets, bounds
     }
   }
   const dyeGroups = [];
-  for (const mesh of [body, ponytail, ...arms, ...legs.map(leg => leg.pants)]) {
+  for (const mesh of [body, ...arms, ...legs.map(leg => leg.pants)]) {
     const attr = mesh.geometry.attributes.color, groups = new Map();
     const colour = new THREE.Color();
     for (let i = 0; i < attr.count; i++) {
@@ -154,16 +135,7 @@ export function createPlayer({ camera, dom, heightAt, buildings, streets, bounds
     dyeGroups.push({ attr, groups });
   }
 
-  let lastAvatar = 'male';
   function setAppearance(appearance) {
-    const avatar = appearance.avatar === 'female' ? 'female' : 'male';
-    if (avatar !== lastAvatar) {
-      const female = avatar === 'female';
-      ponytail.visible = female;
-      for (const { i, x, narrowing } of jaw) facePositions.setX(i, female ? x * (1 - narrowing) : x);
-      facePositions.needsUpdate = true;
-      lastAvatar = avatar;
-    }
     const colours = Object.fromEntries(Object.entries(dyes)
       .map(([slot, defaults]) => [slot, new THREE.Color(appearance[slot] ?? defaults[0])]));
     for (const { attr, groups } of dyeGroups) {

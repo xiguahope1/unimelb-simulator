@@ -1,6 +1,5 @@
 const STORAGE = 'parkville-character-v1';
 const OPTIONS = [
-  ['avatar', 'Avatar', [['Male', 'male'], ['Female', 'female']]],
   ['skin', 'Skin tone', [['Warm tan', '#d6a27c'], ['Fair', '#efd0ba'], ['Golden', '#c28e62'], ['Brown', '#9f6447'], ['Deep brown', '#694333']]],
   ['hair', 'Hair colour', [['Dark brown', '#2a1f1a'], ['Black', '#1d1c22'], ['Chestnut', '#65402d'], ['Copper', '#995135'], ['Blond', '#cfa35b']]],
   ['eyes', 'Eye colour', [['Brown', '#3d3029'], ['Hazel', '#6c633c'], ['Green', '#497050'], ['Blue', '#4d7590'], ['Grey', '#64727a']]],
