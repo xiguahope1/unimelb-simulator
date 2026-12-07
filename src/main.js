@@ -6,7 +6,7 @@
 // uniforms and shader chunks in look.js; daytime.js moves the sun along Melbourne's real clock; post.js finishes
 // the frame with bloom and a vignette.
 import * as THREE from 'three';
-import { makeHeightField, buildTerrain } from './terrain.js';
+import { makeHeightField, buildTerrain } from './terrain.js?v=23';
 import { paintGround } from './ground.js';
 import { buildBuildings } from './buildings.js?v=5';
 import { buildTrees } from './trees.js?v=6';
@@ -20,6 +20,7 @@ import { buildNight } from './night.js';
 import { createDaytime, PRESETS } from './daytime.js';
 import { createPost } from './post.js?v=8';
 import { createMinimap } from './minimap.js?v=9';
+import { buildGateTen, buildSouthLawnSteps, gradeGateTen, GATE_TEN } from './gate-ten.js?v=23';
 import { createCampusWalk } from './campus-walk.js?v=12';
 import { createPlaceDirectory } from './places.js';
 import { createPlayer } from './player.js?v=21';
@@ -40,6 +41,8 @@ const QUAD_LAWN = [[[-14.7, -67.27], [-14.2, -70.63], [7.67, -67.43], [3.64, -40
 const stops = [
   QUAD_COURTYARD,
   { name: 'South Lawn', x: -54, z: 63, yaw: 0.28 },
+  GATE_TEN,
+  { name: 'South Lawn steps', x: -26, z: 93, yaw: 0 },
   { name: 'Baillieu Library', x: -111, z: 4.1, yaw: Math.PI / 2 },
   { name: 'Arts West', x: -103, z: -64, yaw: 1.21 },
   { name: 'Melbourne School of Design (MSD)', x: 94, z: -117, yaw: -1.76 },
@@ -51,7 +54,7 @@ const stops = [
 ];
 
 async function load(name) { // streamed, so the bar moves while the file downloads
-  const res = await fetch(`data/${encodeURIComponent(name)}.json`).catch(() => null);
+  const res = await fetch(`data/${encodeURIComponent(name)}.json?v=23`).catch(() => null);
   if (!res || !res.ok) fail(`Could not load data/${name}.json. Run tools/fetch_campus.py first (see README).`);
   const total = +res.headers.get('Content-Length') || 0, reader = res.body.getReader(), parts = [];
   for (let got = 0; ;) {
@@ -86,7 +89,7 @@ async function main() {
     ? fetch('data/parkville-places.json').then(res => res.ok ? res.json() : undefined).catch(() => undefined)
     : Promise.resolve();
   const route = name === 'parkville'
-    ? fetch('data/campus-walk.json?v=12').then(res => res.ok ? res.json() : []).catch(() => [])
+    ? fetch('data/campus-walk.json?v=23').then(res => res.ok ? res.json() : []).catch(() => [])
     : Promise.resolve([]);
   const data = await load(name);
   const credit = data.credits.find(c => c.includes('OpenStreetMap'));
@@ -113,9 +116,13 @@ async function main() {
   daytime.update(1);
 
   bar(0.45, 'Terrain and ground'); await tick();
-  const field = makeHeightField(data.terrain), { heightAt } = field;
+  const isParkville = name === 'parkville';
+  const field = makeHeightField(data.terrain, isParkville ? gradeGateTen : undefined);
+  const steps = isParkville ? buildSouthLawnSteps(makeHeightField(data.terrain).heightAt, field.heightAt) : null;
+  const heightAt = steps?.heightAt ?? field.heightAt;
   const ground = paintGround(data, field, renderer);
   scene.add(buildTerrain(field, ground.texture, ground.tileMask));
+  if (steps) scene.add(buildGateTen(heightAt), steps.group);
 
   bar(0.6, 'Buildings'); await tick();
   const buildings = buildBuildings(data, heightAt, new Set(Object.keys(LANDMARKS)), building => Boolean(facadeFor(building)));
@@ -130,7 +137,10 @@ async function main() {
       data.fixtures.push({ k: 'tram_stop', p: [stop.x, stop.z], name: stop.name });
     }
   }
-  const streets = buildStreets(data, field, buildings);
+  // The surveyed staircase replaces the generic OpenStreetMap strips at this location.
+  const streetData = steps ? { ...data, paths: data.paths.filter(path =>
+    path.k !== 'steps' || path.p[0] !== -24.9 || path.p[1] !== 82.6) } : data;
+  const streets = buildStreets(streetData, field, buildings);
   const night = buildNight(streets.lamps, field);
   scene.add(streets.group, night.group, trams.group);
 

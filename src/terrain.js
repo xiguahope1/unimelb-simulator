@@ -7,13 +7,14 @@
 import * as THREE from 'three';
 import { U, LIGHT, FOG, palette } from './look.js';
 
-export function makeHeightField(t) {
+export function makeHeightField(t, shapeSurface = (_, __, height) => height) {
   const { x0, z0, dx, dz, nx, nz, h } = t;
-  const grid = (x, z) => { // bilinear on the data grid, clamped at the edges
+  const sampleGrid = (x, z) => { // bilinear on the data grid, clamped at the edges
     const fx = Math.min(Math.max((x - x0) / dx, 0), nx - 1.0001), fz = Math.min(Math.max((z - z0) / dz, 0), nz - 1.0001);
     const i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * nx + i;
     return (h[k] * (1 - u) + h[k + 1] * u) * (1 - v) + (h[k + nx] * (1 - u) + h[k + nx + 1] * u) * v;
   };
+  const grid = (x, z) => shapeSurface(x, z, sampleGrid(x, z));
   // lattice: ~6 m cells, at most 256 per side
   const W = dx * (nx - 1), D = dz * (nz - 1);
   const sx = Math.min(256, Math.ceil(W / 6)), sz = Math.min(256, Math.ceil(D / 6)), cx = W / sx, cz = D / sz;
