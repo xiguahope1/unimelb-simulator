@@ -12,7 +12,7 @@ import { buildBuildings } from './buildings.js?v=5';
 import { buildTrees } from './trees.js?v=6';
 import { buildStreets } from './streets.js';
 import { buildStreetLife } from './street-life.js';
-import { buildTrams } from './trams.js?v=10';
+import { buildTrams, STATION_ENTRANCES } from './trams.js?v=13';
 import { buildLawn } from './lawn.js';
 import { createSunlight } from './sunlight.js?v=5';
 import { buildSky } from './sky.js';
@@ -22,7 +22,7 @@ import { createPost } from './post.js?v=8';
 import { createMinimap } from './minimap.js?v=9';
 import { createCampusWalk } from './campus-walk.js?v=12';
 import { createPlaceDirectory } from './places.js';
-import { createPlayer } from './player.js?v=9';
+import { createPlayer } from './player.js?v=13';
 import { installDebug } from './debug.js';
 import { U } from './look.js';
 import { LANDMARKS, facadeFor, buildLandmarks } from './landmarks/index.js?v=5';
@@ -117,9 +117,15 @@ async function main() {
   scene.add(buildings.group, landmarks.group);
 
   bar(0.72, 'Campus paths, lamps and street fixtures'); await tick();
+  const trams = buildTrams(data, field);
+  if (name === 'parkville') {
+    for (const stop of trams.stops) {
+      if (data.fixtures.some(f => f.k === 'tram_stop' && Math.hypot(f.p[0] - stop.x, f.p[1] - stop.z) < 12)) continue;
+      data.fixtures.push({ k: 'tram_stop', p: [stop.x, stop.z], name: stop.name });
+    }
+  }
   const streets = buildStreets(data, field, buildings);
   const night = buildNight(streets.lamps, field);
-  const trams = buildTrams(data, field);
   scene.add(streets.group, night.group, trams.group);
 
   bar(0.8, 'Trees and sky'); await tick();
@@ -199,6 +205,28 @@ async function main() {
     panel: $('walk'), target: $('walk-target'), distance: $('walk-distance'), end: $('walk-end'),
   });
   $('walk-end').addEventListener('click', () => canvas.focus());
+  let riding = null, exitRequested = false;
+  const transit = parkville ? [...STATION_ENTRANCES, ...trams.stops] : [];
+  const rideButton = $('tram-action'), rideStatus = $('tram-status');
+  function rideAction() {
+    if (riding) {
+      if (riding.at) {
+        const stop = riding.at;
+        riding = null; exitRequested = false;
+        arrive(stop);
+      } else exitRequested = true;
+    } else if (!player.state.cycling) {
+      riding = trams.boardingNear(player.pos) || null;
+      if (riding) player.look(riding.tram.rotation.y, -.28);
+    }
+    canvas.focus();
+  }
+  rideButton.addEventListener('click', rideAction);
+  addEventListener('keydown', e => {
+    if (e.code === 'KeyE' && !e.repeat && !e.target.closest?.('button, select, input')
+      && $('loading').classList.contains('done')) rideAction();
+  });
+
   if (parkville) {
     const destinations = [];
     const select = $('destination');
@@ -213,11 +241,13 @@ async function main() {
       select.append(options);
     };
     addGroup('Landmarks and squares', stops);
+    addGroup('Train and tram stops', transit);
     addGroup('Campus buildings', places.buildings);
     addGroup('Streets and paths', places.streets);
     $('destination').addEventListener('change', e => {
       if (e.target.value === '') return;
       walk.stop();
+      riding = null; exitRequested = false;
       arrive(destinations[Number(e.target.value)]);
       e.target.value = '';
       canvas.focus();
@@ -239,7 +269,7 @@ async function main() {
     setTime(PRESETS[(i + 1) % PRESETS.length][0]);
   });
 
-  const minimap = createMinimap($('minimap'), { data, field, groundCanvas: ground.texture.image, stops: parkville ? stops : [], places });
+  const minimap = createMinimap($('minimap'), { data, field, groundCanvas: ground.texture.image, stops: parkville ? [...stops, ...transit] : [], places });
 
   // place names: the smallest named area under the player, at most 4 times a second
   const named = data.areas.filter(a => a.name).map(a => ({ name: a.name, rings: a.rings.map(toPts) })).map(a => ({ ...a, size: Math.abs(area(a.rings[0])) })).sort((a, b) => a.size - b.size);
@@ -248,7 +278,7 @@ async function main() {
     if (t - placeAt < 250) return; placeAt = t;
     const p = player.pos, b = buildings.grid.at(p.x, p.z).find(b => b.name && inside(b.rings, p.x, p.z));
     const closeToStop = lastStop && Math.hypot(p.x - lastStop.x, p.z - lastStop.z) < 14;
-    const nearby = (parkville ? [...stops, ...places.buildings] : [])
+    const nearby = (parkville ? [...stops, ...transit, ...places.buildings] : [])
       .map(stop => [stop, Math.hypot(p.x - stop.x, p.z - stop.z)])
       .filter(([stop, distance]) => distance < (stop.openArea ? 70 : 25))
       .sort((a, b) => a[1] - b[1])[0]?.[0];
@@ -291,7 +321,20 @@ async function main() {
       daytime.update(dt);
       trams.update(dt);
       streetLife.update(dt);
-      player.update(dt);
+      if (riding?.at && (exitRequested || riding.at === riding.platforms.at(-1))) {
+        const stop = riding.at;
+        riding = null; exitRequested = false;
+        arrive(stop);
+      }
+      player.update(dt, riding?.tram);
+      const available = !riding && !player.state.cycling && trams.boardingNear(player.pos);
+      rideButton.hidden = !riding && !available;
+      rideButton.disabled = exitRequested;
+      rideButton.textContent = riding ? (riding.at ? 'Get off tram' : 'Request next stop') : 'Board tram';
+      const next = riding?.platforms.find(stop => stop.distance > riding.distance + .001);
+      const message = exitRequested ? 'Stopping at the next stop'
+        : riding ? (riding.at?.name || (next && `Next stop: ${next.name}`) || '') : '';
+      if (rideStatus.textContent !== message) rideStatus.textContent = message;
       if (fc) {
         camera.position.set(...fc.pos);
         camera.lookAt(...fc.at);
@@ -313,7 +356,7 @@ async function main() {
   sunlight.capture(intro ? titleFocus : player.pos);
   const info = { name, buildings: buildings.stats, landmarks: landmarks.stats, trees: trees.stats, streets: streets.stats, streetLife: streetLife.stats };
   installDebug({ renderer, frame, player, heightAt, info });
-  Object.assign(window.toolkit, { daytime, scene, camera, THREE });
+  Object.assign(window.toolkit, { daytime, scene, camera, THREE, trams });
   console.info('toolkit: built', info);
 
   let last = performance.now();

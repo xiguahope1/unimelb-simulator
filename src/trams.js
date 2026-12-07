@@ -24,6 +24,36 @@ const ROUTES = [
   ...ELIZABETH.map((sections, direction) => ({ sections, reference: ELIZABETH_STREET, direction })),
 ];
 
+const DWELL = 5.5;
+// Stop positions from the campus OpenStreetMap snapshot, one per direction.
+const SWANSTON_STOPS = [
+  ['Melbourne University', [[281.1, 59.3], [285, 100.2]]],
+  ['Lincoln Square', [[231.1, 472], [235.8, 414.7]]],
+  ['Queensberry Street', [[183.3, 818.2], [188.9, 752.5]]],
+];
+const ELIZABETH_STOPS = [
+  ['Parkville Station / Royal Melbourne Hospital', [[-299.3, 137.6], [-306.8, 179.9]]],
+  ['Haymarket', [[-311.2, 395.4], [-285.3, 456.7]]],
+  ['Morrah Street', [[-267.8, -294.3], [-249, -304.4]]],
+  ['Gatehouse Street', [[-236.1, -618.5], [-215.8, -650.7]]],
+];
+export const STATION_ENTRANCES = [
+  { name: 'Parkville Station · Grattan Street', x: -168.9, z: 161.9, yaw: Math.PI },
+  { name: 'Parkville Station · Royal Parade east', x: -265.3, z: 110.5, yaw: 0 },
+  { name: 'Parkville Station · Royal Parade west', x: -337.6, z: 143.8, yaw: 0 },
+];
+
+function distanceOnRoute(point, segments) {
+  let nearest = Infinity, result;
+  for (const segment of segments) {
+    const [x, z, squared] = closest(...point, segment.x, segment.z, segment.ex, segment.ez);
+    if (squared >= nearest) continue;
+    nearest = squared;
+    result = { x, z, squared, segment, distance: segment.start + Math.hypot(x - segment.x, z - segment.z) };
+  }
+  return result;
+}
+
 export function buildTrams(data, field) {
   const group = new THREE.Group();
   const lines = new Map();
@@ -48,7 +78,7 @@ export function buildTrams(data, field) {
     ]),
     ...[-2.75, 2.75].map(z => box(2.08, 0.55, 1.29, 0, 0.31, z, '#343e40')),
   ]);
-  const trams = [];
+  const trams = [], stops = [];
   for (const { sections: route, reference, direction } of ROUTES) {
     // At a junction, select the branch that connects to the next route section.
     const sections = route.map((point, i) => {
@@ -74,15 +104,17 @@ export function buildTrams(data, field) {
       total += length;
     }
     if (!total) continue;
-    // Initialise a car near the route’s reference point, then space the fleet evenly on the route.
-    let nearest = Infinity;
-    let passingDistance = 0;
-    for (const segment of segments) {
-      const [x, z, squared] = closest(...reference, segment.x, segment.z, segment.ex, segment.ez);
-      if (squared >= nearest) continue;
-      nearest = squared;
-      passingDistance = segment.start + Math.hypot(x - segment.x, z - segment.z);
-    }
+    const passingDistance = distanceOnRoute(reference, segments).distance;
+    const platforms = (reference === LINCOLN_SQUARE ? SWANSTON_STOPS : ELIZABETH_STOPS)
+      .map(([name, points]) => {
+        const { x, z, squared, segment, distance } = distanceOnRoute(points[direction], segments);
+        if (squared > 18 ** 2) return null;
+        const dx = (segment.ex - segment.x) / segment.length;
+        const dz = (segment.ez - segment.z) / segment.length;
+        return { name, x: x + dz * 3.4, z: z - dx * 3.4, distance,
+          yaw: Math.atan2(dz, -dx), menuName: `${name} · ${dz < 0 ? 'northbound' : 'southbound'}` };
+      }).filter(Boolean).sort((a, b) => a.distance - b.distance);
+    stops.push(...platforms);
     const cars = Math.ceil(total / (SPEED * HEADWAY));
     const spacing = total / cars;
     const lead = Math.min(spacing * 0.75, direction === 0 ? 26 : 90);
@@ -90,13 +122,24 @@ export function buildTrams(data, field) {
       const tram = new THREE.Mesh(body, material);
       group.add(tram);
       const distance = (passingDistance + total - lead + i * spacing) % total;
-      trams.push({ tram, segments, total, distance });
+      trams.push({ tram, segments, total, distance, platforms, wait: 0, at: null });
     }
   }
 
   function update(dt) {
     for (const entry of trams) {
-      entry.distance = (entry.distance + dt * SPEED) % entry.total;
+      if (entry.wait > 0) {
+        entry.wait = Math.max(0, entry.wait - dt);
+        if (entry.wait === 0) entry.at = null;
+      } else if (dt > 0) {
+        const next = entry.platforms.find(stop => stop.distance > entry.distance + 0.001);
+        const advanced = entry.distance + dt * SPEED;
+        if (next && next.distance <= advanced) {
+          entry.distance = next.distance;
+          entry.at = next;
+          entry.wait = DWELL;
+        } else entry.distance = advanced % entry.total;
+      }
       const segment = entry.segments.find(s => entry.distance < s.start + s.length);
       const t = (entry.distance - segment.start) / segment.length;
       const x = THREE.MathUtils.lerp(segment.x, segment.ex, t);
@@ -106,5 +149,8 @@ export function buildTrams(data, field) {
     }
   }
   update(0);
-  return { group, update };
+  function boardingNear(pos) {
+    return trams.find(car => car.at && car.at !== car.platforms.at(-1) && Math.hypot(pos.x - car.at.x, pos.z - car.at.z) < 7);
+  }
+  return { group, update, stops, boardingNear };
 }

@@ -118,3 +118,12 @@ body:has(#loading:not(.done)) .map-credits { z-index: 1; }
 @media (max-width: 700px) {
   .walk { max-width: calc(100vw - 124px); min-width: 0; gap: 8px; font-size: .8rem; }
 }
+
+.tram-controls {
+  left: 50%; bottom: max(50px, env(safe-area-inset-bottom));
+  transform: translateX(-50%); display: grid; justify-items: center;
+  gap: 6px; text-align: center;
+}
+#tram-action { background: #21382f; border-color: #d0bf85; }
+#tram-action[hidden], #tram-status:empty { display: none; }
+#tram-status { padding: 4px 8px; border-radius: 7px; background: #17251eee; font-size: .76rem; }

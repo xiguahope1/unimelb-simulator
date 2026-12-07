@@ -164,6 +164,7 @@ export function createPlayer({ camera, dom, heightAt, buildings, streets, bounds
   const jump = () => { if (st.ground) { st.vy = 5; st.ground = false; } };
   const bikeButton = document.getElementById('bike');
   const toggleBike = () => {
+    if (st.riding) return;
     st.cycling = !st.cycling;
     bike.visible = st.cycling;
     bikeButton.setAttribute('aria-pressed', String(st.cycling));
@@ -272,7 +273,20 @@ export function createPlayer({ camera, dom, heightAt, buildings, streets, bounds
   const solid = (x, y, z) => y < heightAt(x, z) + 0.25 || [...buildings.grid.at(x, z)].some(b => y < b.top + 0.7 && y > (b.offset > 0.25 ? b.base : b.base - 3) && inside(b.rings, x, z));
 
   const fwd = new THREE.Vector3(), right = new THREE.Vector3(), move = new THREE.Vector3();
-  function update(dt) {
+  function update(dt, ride) {
+    st.riding = Boolean(ride);
+    if (ride) {
+      pos.copy(ride.position);
+      rig.visible = false;
+      shadow.visible = false;
+      const pivot = new THREE.Vector3(pos.x, pos.y + 1.7, pos.z);
+      const orbit = new THREE.Vector3(Math.sin(st.camYaw) * Math.cos(st.camPitch),
+        -Math.sin(st.camPitch) + .22, Math.cos(st.camYaw) * Math.cos(st.camPitch));
+      camera.position.copy(pivot).addScaledVector(orbit, 9);
+      camera.lookAt(pivot);
+      return;
+    }
+    shadow.visible = true;
     dt = Math.min(dt, 0.05);
     fwd.set(-Math.sin(st.camYaw), 0, -Math.cos(st.camYaw)); right.set(-fwd.z, 0, fwd.x);
     move.set(0, 0, 0);
