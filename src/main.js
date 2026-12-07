@@ -21,7 +21,7 @@ import { createMinimap } from './minimap.js';
 import { createPlayer } from './player.js';
 import { installDebug } from './debug.js';
 import { U } from './look.js';
-import { LANDMARKS, FACADES, buildLandmarks } from './landmarks/index.js';
+import { LANDMARKS, facadeFor, buildLandmarks } from './landmarks/index.js';
 import { toPts, inside, area } from './geom.js';
 
 const $ = id => document.getElementById(id);
@@ -34,6 +34,9 @@ const stops = [
   { name: 'Baillieu Library', x: -111, z: 4.1, yaw: Math.PI / 2 },
   { name: 'Arts West', x: -103, z: -64, yaw: 1.21 },
   { name: 'Melbourne School of Design (MSD)', x: 94, z: -117, yaw: -1.76 },
+  // The survey combines the neighbouring wings into single footprints at these destinations.
+  { name: 'Ormond College', x: -43.5, z: -457.7, yaw: 0.25 },
+  { name: 'Royal Melbourne Hospital', x: -378.9, z: 86.5, yaw: 1.63 },
 ];
 
 async function load(name) { // streamed, so the bar moves while the file downloads
@@ -72,6 +75,16 @@ async function main() {
   const credit = data.credits.find(c => c.includes('OpenStreetMap'));
   $('credit').textContent = (credit || data.credits[0]) + ' · Not affiliated with the University of Melbourne';
   $('credit').title = data.credits.join(' · ');
+  if (data.buildingSurvey) {
+    const surveyCredit = document.createElement('a');
+    surveyCredit.href = data.buildingSurvey.source;
+    surveyCredit.target = '_blank';
+    surveyCredit.rel = 'noopener';
+    surveyCredit.textContent = 'City of Melbourne building survey';
+    surveyCredit.title = '2023 Building Footprints · CC BY 4.0 · adapted';
+    $('credit').parentNode.prepend(surveyCredit);
+    surveyCredit.id = 'survey-credit';
+  }
   const slow = setTimeout(() => bar(0.6, 'Still building: big campuses take a while'), 12000);
   weather(data.center || [-37.7983, 144.961]);
 
@@ -87,7 +100,7 @@ async function main() {
   scene.add(buildTerrain(field, ground.texture, ground.tileMask));
 
   bar(0.6, 'Buildings'); await tick();
-  const buildings = buildBuildings(data, heightAt, new Set(Object.keys(LANDMARKS)), new Set(Object.keys(FACADES)));
+  const buildings = buildBuildings(data, heightAt, new Set(Object.keys(LANDMARKS)), building => Boolean(facadeFor(building)));
   const landmarks = buildLandmarks(buildings.records, heightAt);
   scene.add(buildings.group, landmarks.group);
 
@@ -118,7 +131,8 @@ async function main() {
       const x = stop.x + Math.cos(angle) * radius, z = stop.z + Math.sin(angle) * radius;
       const clear = [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]].every(([dx, dz]) =>
         ![...buildings.grid.at(x + dx, z + dz), ...streets.grid.at(x + dx, z + dz)]
-          .some(b => inside(b.rings, x + dx, z + dz)));
+          .some(b => (!b.offset || b.base <= heightAt(x + dx, z + dz) + 1.8)
+            && inside(b.rings, x + dx, z + dz)));
       if (!clear) continue;
       player.go(x, z);
       player.look(stop.yaw, -0.08);
@@ -132,11 +146,11 @@ async function main() {
   // centre, facing it (open areas: stand in the middle)
   if (parkville) for (const [label, re] of [
     ['Wilson Hall', /^Wilson Hall/], ['Student Pavilion', /^Student Pavilion/], ['University Oval', /^University Oval$/],
-    ['Grainger Museum', /^Grainger Museum/], ['Ian Potter Museum', /Potter Museum/], ['Ormond College', /Ormond College O Wing/],
+    ['Grainger Museum', /^Grainger Museum/], ['Ian Potter Museum', /Potter Museum/],
     ['Trinity College', /^Leeper$/], ['Melbourne Connect', /^Melbourne Connect$/], ['The Spot', /^The Spot/],
-    ['Royal Melbourne Hospital', /^Royal Melbourne Hospital$/], ['Argyle Square', /^Argyle Square$/],
+    ['Argyle Square', /^Argyle Square$/],
   ]) {
-    const b = buildings.records.find(r => re.test(r.name || ''));
+    const b = buildings.records.find(r => (r.offset ?? 0) < 0.25 && re.test(r.name || ''));
     if (b) {
       const ring = b.rings[0], cx = ring.reduce((s, p) => s + p[0], 0) / ring.length, cz = ring.reduce((s, p) => s + p[1], 0) / ring.length;
       const v = ring.reduce((best, p) => Math.hypot(p[0] + 40, p[1]) < Math.hypot(best[0] + 40, best[1]) ? p : best);

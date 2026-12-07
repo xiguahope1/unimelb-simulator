@@ -1,4 +1,4 @@
-// buildings.js: every ordinary building, extruded from its OSM footprint.
+// buildings.js: building volumes extruded from surveyed or OpenStreetMap footprints.
 //
 // - Each building stands on a level pad: the median ground height along its outline. Walls start below the lowest
 //   ground point so nothing floats on a slope; facade details are measured from the pad so doors and floors line up.
@@ -84,6 +84,7 @@ function obb(r) {
     for (const p of r) { const s = p[0] * ux + p[1] * uz, t = -p[0] * uz + p[1] * ux; s0 = Math.min(s0, s); s1 = Math.max(s1, s); t0 = Math.min(t0, t); t1 = Math.max(t1, t); }
     if (!best || (s1 - s0) * (t1 - t0) < best.A) best = { A: (s1 - s0) * (t1 - t0), ux, uz, s: (s0 + s1) / 2, t: (t0 + t1) / 2, L: s1 - s0, W: t1 - t0 };
   }
+  if (!best) return null;
   const { ux, uz, s, t } = best, cx = s * ux - t * uz, cz = s * uz + t * ux;
   return best.L >= best.W ? [cx, cz, ux, uz, best.L, best.W, best.A] : [cx, cz, -uz, ux, best.W, best.L, best.A];
 }
@@ -153,12 +154,13 @@ function wallColour(b, j) {
 // is implausibly low for them, and pin a few landmarks.
 const HEIGHTS = [[/Old Quadrangle/i, 13], [/Wilson Hall/i, 21], [/Baillieu Library/i, 19], [/Old Arts Building/i, 14]];
 function fixHeight(b) {
+  if (b.survey) return b.h;
   for (const [re, h] of HEIGHTS) if (re.test(b.name || '')) return h;
   if (b.lv && b.h < b.lv * 2.6) return b.lv * 3.6 + 1.5;
   return b.h;
 }
 
-export function buildBuildings(data, heightAt, skip = new Set(), plain = new Set()) {
+export function buildBuildings(data, heightAt, skip = new Set(), plain = () => false) {
   for (const b of data.buildings) b.h = fixHeight(b);
   const chunks = new Map(), grid = new Grid(16), records = [];
   let extruded = 0;
@@ -172,10 +174,13 @@ export function buildBuildings(data, heightAt, skip = new Set(), plain = new Set
       for (let k = 0; k < n; k++) g.push(heightAt(p[0] + (q[0] - p[0]) * k / n, p[1] + (q[1] - p[1]) * k / n));
     }
     g.sort((x, y) => x - y);
-    const base = g[g.length >> 1], foot = g[0] - 0.6, top = base + b.h;
+    const [anchorX, anchorZ, offset] = b.survey || [];
+    const base = b.survey ? heightAt(anchorX, anchorZ) + offset : g[g.length >> 1];
+    const foot = offset > 0.25 ? base : Math.min(base, g[0]) - 0.6;
+    const top = base + b.h;
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (const [x, z] of outer) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
-    const rec = { id: b.id, name: b.name, rings, base, top, h: b.h, box: [x0, z0, x1, z1] };
+    const rec = { id: b.id, name: b.name, rings, base, top, h: b.h, offset, survey: b.survey, box: [x0, z0, x1, z1] };
     records.push(rec);
     grid.add(rec, x0, z0, x1, z1);
     if (skip.has(b.id)) continue;
@@ -183,7 +188,7 @@ export function buildBuildings(data, heightAt, skip = new Set(), plain = new Set
 
     const key = `${Math.floor((x0 + x1) / 2 / CHUNK)},${Math.floor((z0 + z1) / 2 / CHUNK)}`;
     if (!chunks.has(key)) chunks.set(key, new Batch());
-    const B = chunks.get(key), j = hash(b.id);
+    const B = chunks.get(key), j = hash(b.structure || b.id);
     new THREE.Color(wallColour(b, j)).getHSL(hsl);
     const wall = new THREE.Color().setHSL(hsl.h, hsl.s, hsl.l + (j - 0.5) * 2 * palette.wallJitter).toArray();
     // facade grammar: floor height from levels, window size and rhythm varied per building
@@ -191,21 +196,21 @@ export function buildBuildings(data, heightAt, skip = new Set(), plain = new Set
     const ww = small ? 1.0 : 1.2 + hash(b.id + 'w') * 0.8, style = [fh, ww, ww + (small ? 1.8 : 1.1 + hash(b.id + 'b') * 1.4), 0];
 
     const box = b.roof ? obb(outer) : null;
-    const pitched = box && rings.length === 1 && area(outer) / box[6] > 0.72;
+    const pitched = box && rings.length === 1 && area(outer) / box[6] > (b.survey ? 0.96 : 0.72);
     if (pitched) {
       const rise = Math.min(box[5] / 2 * Math.tan(THREE.MathUtils.degToRad(small ? 35 : 28)), b.h * 0.45), eave = top - rise;
-      for (const r of rings) walls(B, r, foot, eave, base, eave - base, wall, plain.has(b.id) ? 2 : 1, style);
+      for (const r of rings) walls(B, r, foot, eave, base, eave - base, wall, plain(b) || b.h < 2.4 ? 2 : 1, style);
       pitchedRoof(B, box, b.roof, eave, rise, wall, rgb(palette.roofPitched, 0.92 + j * 0.16), base);
-    } else if (area(outer) > 80) { // flat roof with a 0.7 m parapet
+    } else if (!b.survey && area(outer) > 80) { // flat roof with a 0.7 m parapet
       const par = top + 0.7, trim = rgb(palette.trim), ins = rings.map(r => inset(r, 0.3));
-      for (const r of rings) walls(B, r, foot, par, base, par - base, wall, plain.has(b.id) ? 2 : 1, style);
+      for (const r of rings) walls(B, r, foot, par, base, par - base, wall, plain(b) || b.h < 2.4 ? 2 : 1, style);
       for (const r of ins) walls(B, [...r].reverse(), top, par, base, 0, trim, 2, NO_STYLE); // inner face, facing the roof
       rings.forEach((r, k) => { const s = ins[k]; // parapet top
         for (let i = 0; i < r.length; i++) { const n = (i + 1) % r.length;
           B.quad([[r[i][0], par, r[i][1]]], [[r[n][0], par, r[n][1]]], [[s[n][0], par, s[n][1]]], [[s[i][0], par, s[i][1]]], [0, 1, 0], trim); } });
       cap(B, ins, top, rgb(palette.roof, 0.94 + j * 0.12));
     } else {
-      for (const r of rings) walls(B, r, foot, top, base, top - base, wall, plain.has(b.id) ? 2 : 1, style);
+      for (const r of rings) walls(B, r, foot, top, base, top - base, wall, plain(b) || b.h < 2.4 ? 2 : 1, style);
       cap(B, rings, top, rgb(palette.roof));
     }
   }

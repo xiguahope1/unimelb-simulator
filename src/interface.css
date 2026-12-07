@@ -51,8 +51,9 @@ button[aria-pressed="true"] { background: rgba(255, 255, 255, 0.88); color: #111
 kbd { display: inline-block; margin: 0 4px 0 12px; padding: 2px 6px; border: 1px solid var(--line); border-radius: 4px;
   font: 600 .62rem var(--sans); color: var(--ink); background: rgba(0, 0, 0, 0.25); }
 kbd:first-child { margin-left: 0; }
-#credit { position: fixed; right: 10px; bottom: max(6px, env(safe-area-inset-bottom)); color: rgba(255, 255, 255, 0.55);
-  font-size: .62rem; text-decoration: none; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6); }
+.map-credits { position: fixed; right: 10px; bottom: max(6px, env(safe-area-inset-bottom)); text-align: right; }
+.map-credits a { display: block; color: rgba(255, 255, 255, 0.7); font-size: .62rem;
+  text-decoration: none; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6); }
 
 /* title screen: the campus slowly turning under a centred title */
 #loading {
@@ -78,7 +79,7 @@ kbd:first-child { margin-left: 0; }
 #enter:hover { background: rgba(255, 255, 255, 0.92); color: #111; }
 #loading.error #status { color: #ffb4a8; }
 body:has(#loading:not(.done)) :is(.hud, #joystick, .touch-actions) { opacity: 0; pointer-events: none; }
-body:has(#loading:not(.done)) #credit { z-index: 1; }
+body:has(#loading:not(.done)) .map-credits { z-index: 1; }
 
 #joystick, .touch-actions { display: none; }
 @media (any-pointer: coarse) {
