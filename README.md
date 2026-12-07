@@ -17,6 +17,10 @@ For a phone on the same Wi-Fi, run `python3 tools/serve.py 5391 --lan` and open 
 - The Go to menu jumps to Old Quadrangle, South Lawn, Baillieu Library, Arts West, the Melbourne School of Design, Wilson Hall, University Oval, Ormond and Trinity colleges, Melbourne Connect and more.
 - The time menu follows Melbourne's real clock by default (sun position, lit windows and street lamps after dark), or jumps to sunrise, midday, golden hour, dusk or night.
 
+The destination menu lists campus buildings by name and building number, along with mapped streets and paths. Nearby names appear on the minimap. Simulated trams run automatically on Swanston Street and Elgin Street. The Lincoln Square destination faces the tracks.
+
+The building directory adapts University of Melbourne [Parkville building outlines](https://services6.arcgis.com/wNUCgbZ3TmLukLnT/ArcGIS/rest/services/UOM_BUILDING_OUTLINES/FeatureServer/10). Street and path names are from [OpenStreetMap](https://www.openstreetmap.org/copyright). The façades of Peter Hall, Old Physics and David Caro use visual references from the University and StudentVIP.
+
 ## Publish with GitHub Pages
 
 1. Keep `index.html`, `src/`, `vendor/`, and `data/` at the root of the `main` branch.

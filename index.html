@@ -22,7 +22,7 @@
 <div id="minimap" class="hud" aria-hidden="true">
   <canvas></canvas>
   <div id="place" role="status"></div>
-  <div class="area">Parkville campus</div>
+  <div class="area" id="street">Parkville campus</div>
 </div>
 
 <div id="time" class="hud" role="status">
@@ -31,7 +31,7 @@
 </div>
 
 <nav class="hud tools" aria-label="Campus controls">
-  <select id="destination" aria-label="Jump to a landmark">
+  <select id="destination" aria-label="Jump to a landmark, building or street">
     <option value="" selected>Go to…</option>
   </select>
   <select id="daytime" aria-label="Time of day"></select>
@@ -64,6 +64,6 @@
     if (status.textContent === 'Loading the campus') status.textContent = 'Campus files are taking longer than expected. Try reloading.';
   }, 12000);
 </script>
-<script type="module" src="src/main.js"></script>
+<script type="module" src="src/main.js?v=4"></script>
 </body>
 </html>
