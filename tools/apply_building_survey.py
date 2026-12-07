@@ -20,6 +20,8 @@ EXPORT = ('https://data.melbourne.vic.gov.au/api/explore/v2.1/catalog/datasets/'
           '2023-building-footprints/exports/json')
 CREDIT = 'City of Melbourne · 2023 Building Footprints (CC BY 4.0, adapted)'
 ROOFS = {'Gable': 'gabled', 'Hip': 'hipped', 'Pyramid': 'pyramidal'}
+# Detached roof fragment west of Argyle Square. No surveyed building supports it below.
+DETACHED_ROOF_OBJECTS = {'21078'}
 
 
 def download(bounds):
@@ -59,7 +61,7 @@ def apply_survey(data, survey):
     osm_tree = STRtree(originals)
     structures = defaultdict(list)
     for row in survey:
-        if row['footprint_type'] not in {'Structure', 'Toilet'}:
+        if str(row['objectid']) in DETACHED_ROOF_OBJECTS or row['footprint_type'] not in {'Structure', 'Toilet'}:
             continue
         low, high = row['footprint_min_elevation'], row['footprint_max_elevation']
         if low is None or high is None or high - low < 0.25:
