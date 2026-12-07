@@ -119,7 +119,58 @@ def apply_survey(data, survey):
     data['credits'].append(CREDIT)
     data['buildingSurvey'] = {'source': SOURCE, 'structures': len(structures), 'volumes': len(records),
                               'osmFallbacks': len(fallback)}
+    build_exterior_shells(data)
     return data
+
+
+def build_exterior_shells(data):
+    """Draw overlapping survey sections as a single exterior, keeping the original collision shapes."""
+    from shapely import union_all
+
+    def footprint(record):
+        rings = [list(zip(r[::2], r[1::2])) for r in record['rings']]
+        return set_precision(make_valid(Polygon(rings[0], rings[1:])), 0.01)
+
+    groups = defaultdict(list)
+    for record in data['buildings']:
+        if 'survey' in record:
+            groups[record['structure']].append((record, footprint(record)))
+    surveyed = [poly for group in groups.values() for _, poly in group]
+    tree = STRtree(surveyed)
+    for record in data['buildings']:
+        if 'survey' not in record:
+            poly = footprint(record)
+            intersections = [poly.intersection(surveyed[i]) for i in tree.query(poly, predicate='intersects')]
+            if poly.area and union_all(intersections).area >= poly.area * 0.7:
+                record['coveredBySurvey'] = True
+
+    shells = []
+    for structure, group in groups.items():
+        sections = [(record['survey'][2], round(record['survey'][2] + record['h'], 2), poly, record)
+                    for record, poly in group]
+        heights = sorted({level for low, high, _, _ in sections for level in (low, high)})
+        bands = []
+        for low, high in zip(heights, heights[1:]):
+            active = [(poly, record) for a, b, poly, record in sections if a <= low < b]
+            if len(active) > 1:
+                bands.append((low, high, union_all([poly for poly, _ in active], grid_size=0.01), active))
+            else:
+                bands.append((low, high, active[0][0] if active else Polygon(), active))
+        if all(len(active) <= 1 for _, _, _, active in bands):
+            continue
+        for index, (low, high, solid, active) in enumerate(bands):
+            above = bands[index + 1][2] if index + 1 < len(bands) else Polygon()
+            for part, poly in enumerate(polygons(solid)):
+                _, donor = max(active, key=lambda pair: (poly.intersection(pair[0]).area,
+                                                          bool(pair[1].get('name'))))
+                roof = poly.difference(above, grid_size=0.01)
+                if poly.area < 0.02:
+                    continue
+                fields = {key: donor[key] for key in ('name', 'material', 'kind') if key in donor}
+                shells.append(dict(fields, id=f'shell-{structure}-{index}-{part}', structure=structure,
+                                   h=round(high - low, 2), survey=[*donor['survey'][:2], low],
+                                   rings=encode(poly), caps=[encode(p) for p in polygons(roof) if p.area >= 0.02]))
+    data['buildingShells'] = shells
 
 
 def main():
