@@ -246,43 +246,50 @@ async function main() {
     if ($('clock').textContent !== clock) $('clock').textContent = clock;
   };
 
+  let intro = parkville, titleNeedsFrame = true;
+  const titleFocus = new THREE.Vector3(-40, 2, -10);
+  const titleTarget = new THREE.Vector3(-40, 8, -10);
   const resize = () => {
     const w = innerWidth || 1280, h = innerHeight || 800; // a hidden pane can report 0x0
     renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
     post.setSize(w, h);
     night.resize(h * renderer.getPixelRatio(), camera.fov);
+    titleNeedsFrame = true;
   };
   addEventListener('resize', resize); resize();
 
-  // title screen: a slow, high orbit over the Old Quad and South Lawn
-  let intro = parkville, introTime = 0;
-  const focus = new THREE.Vector3();
   const frame = dt => {
-    daytime.update(dt);
-    trams.update(dt);
-    player.update(dt);
     const fc = window.toolkit?.freeCam; // debug: a free camera { pos: [x, y, z], at: [x, y, z] }
-    if (fc) { camera.position.set(...fc.pos); camera.lookAt(...fc.at); }
-    else if (intro) {
-      introTime += dt;
-      const angle = 2.2 + introTime * 0.025;
-      camera.position.set(-40 + 210 * Math.sin(angle), 95 + Math.sin(introTime * 0.1) * 8, -10 + 210 * Math.cos(angle));
-      camera.lookAt(-40, 8, -10);
+    const title = intro && !fc;
+    if (title) {
+      // Present the same frame until resize or play so distant geometry and shadows cannot shimmer.
+      if (!titleNeedsFrame) return;
+      titleNeedsFrame = false;
+      camera.position.set(130, 95, -134);
+      camera.lookAt(titleTarget);
       player.rig.visible = false;
       player.shadow.visible = false;
+    } else {
+      daytime.update(dt);
+      trams.update(dt);
+      player.update(dt);
+      if (fc) {
+        camera.position.set(...fc.pos);
+        camera.lookAt(...fc.at);
+        titleNeedsFrame = true;
+      }
     }
     for (const tuft of lawn.children) {
       const { center, radius } = tuft.geometry.boundingSphere;
       tuft.visible = center.distanceToSquared(camera.position) < (46 + radius) ** 2;
     }
-    focus.copy(intro && !fc ? new THREE.Vector3(-40, 2, -10) : player.pos);
-    sunlight.update(focus, performance.now());
+    sunlight.update(title ? titleFocus : player.pos, performance.now());
     sky.update(camera.position); trees.update(camera.position);
     place(performance.now());
     if (!intro) minimap.draw(player.pos, player.state.camYaw);
     post.render(scene, camera, U.uNight.value);
   };
-  sunlight.capture(player.pos);
+  sunlight.capture(intro ? titleFocus : player.pos);
   const info = { name, buildings: buildings.stats, landmarks: landmarks.stats, trees: trees.stats, streets: streets.stats };
   installDebug({ renderer, frame, player, heightAt, info });
   Object.assign(window.toolkit, { daytime, scene, camera, THREE });
