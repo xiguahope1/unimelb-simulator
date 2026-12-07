@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { makeHeightField, buildTerrain } from './terrain.js';
 import { paintGround } from './ground.js';
 import { buildBuildings } from './buildings.js?v=5';
-import { buildTrees } from './trees.js';
+import { buildTrees } from './trees.js?v=6';
 import { buildStreets } from './streets.js';
 import { buildTrams } from './trams.js?v=4';
 import { buildLawn } from './lawn.js';

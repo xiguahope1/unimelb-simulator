@@ -10,9 +10,34 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { palette, solidMaterial } from './look.js';
-import { toPts, inside, rng } from './geom.js';
+import { toPts, inside, rng, Grid, closest } from './geom.js';
 
 const CELL = 250, FAR = 1600;
+const MAX_TREE_SCALE = 1.3, TRAM_CLEARANCE = 1.75;
+
+function tramCorridor(data, protos) {
+  // Use the widest point of each crown so branches clear the tram as well as trunks.
+  const clearances = protos.map(proto => {
+    const position = proto.attributes.position;
+    let radius = 0;
+    for (let i = 0; i < position.count; i++) {
+      radius = Math.max(radius, Math.hypot(position.getX(i), position.getZ(i)));
+    }
+    return MAX_TREE_SCALE * radius + TRAM_CLEARANCE;
+  });
+  const padding = Math.max(...clearances), grid = new Grid(32);
+  for (const line of data.streetLines || []) {
+    if (line.k !== 'tram') continue;
+    const points = toPts(line.p);
+    for (let i = 1; i < points.length; i++) {
+      const [ax, az] = points[i - 1], [bx, bz] = points[i];
+      grid.add([ax, az, bx, bz], Math.min(ax, bx) - padding, Math.min(az, bz) - padding,
+        Math.max(ax, bx) + padding, Math.max(az, bz) + padding);
+    }
+  }
+  return (x, z, kind) => grid.at(x, z).some(segment =>
+    closest(x, z, ...segment)[2] < clearances[kind] ** 2);
+}
 
 // color = per-vertex shade; aTint = how much the per-tree colour applies (crown 1, trunk 0)
 function part(geo, color, tint, smoothFrom = null) {
@@ -87,7 +112,10 @@ export function buildTrees(data, heightAt, buildings, ground) {
 
   // one InstancedMesh per prototype per cell
   const protos = prototypes(), material = solidMaterial(), cells = new Map();
+  const overlapsTram = tramCorridor(data, protos);
+  let clearedByTracks = 0;
   for (const p of pts) {
+    if (overlapsTram(...p)) { clearedByTracks++; continue; }
     const k = `${Math.floor(p[0] / CELL)},${Math.floor(p[1] / CELL)}`;
     if (!cells.has(k)) cells.set(k, [[], []]);
     cells.get(k)[p[2]].push(p);
@@ -99,7 +127,7 @@ export function buildTrees(data, heightAt, buildings, ground) {
     if (!list.length) return;
     const mesh = new THREE.InstancedMesh(protos[kind], material, list.length);
     list.forEach(([x, z], i) => {
-      const s = 0.75 + r() * 0.55;
+      const s = THREE.MathUtils.lerp(0.75, MAX_TREE_SCALE, r());
       q.setFromAxisAngle(up, r() * Math.PI * 2);
       m4.compose(new THREE.Vector3(x, heightAt(x, z) - 0.15, z), q, new THREE.Vector3(s, s * (0.9 + r() * 0.25), s));
       mesh.setMatrixAt(i, m4);
@@ -111,5 +139,5 @@ export function buildTrees(data, heightAt, buildings, ground) {
     group.add(mesh);
   });
   const update = cam => { for (const m of group.children) m.visible = m.boundingSphere.center.distanceTo(cam) - m.boundingSphere.radius < FAR; };
-  return { group, update, stats: { trees: pts.length, drawCalls: group.children.length, triangles } };
+  return { group, update, stats: { trees: pts.length - clearedByTracks, clearedByTracks, drawCalls: group.children.length, triangles } };
 }
