@@ -16,7 +16,13 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 PORT = 5390
 
 
+class PreviewServer(http.server.ThreadingHTTPServer):
+    request_queue_size = 64
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
     def send_head(self):
         # A LAN preview serves the game assets only, even if the workspace contains other files.
         parts = PurePosixPath(unquote(urlsplit(self.path).path)).parts
@@ -35,6 +41,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         super().end_headers()
 
     def do_POST(self):
+        self.close_connection = True
         ok = (f'localhost:{PORT}', f'127.0.0.1:{PORT}')
         origin = self.headers.get('Origin')
         if self.headers.get('Host') not in ok or (origin and origin.split('://')[-1] not in ok):
@@ -46,7 +53,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if size > 50_000_000: return self.send_error(413)
         os.makedirs(os.path.join(ROOT, '.snaps'), exist_ok=True)
         with open(os.path.join(ROOT, '.snaps', name), 'wb') as f: f.write(self.rfile.read(size))
-        self.send_response(204); self.end_headers()
+        self.send_response(204)
+        self.send_header('Connection', 'close')
+        self.end_headers()
 
 
 if __name__ == '__main__':
@@ -57,4 +66,4 @@ if __name__ == '__main__':
     PORT = args.port
     address = '0.0.0.0' if args.lan else '127.0.0.1'
     print(f'serving {os.path.abspath(ROOT)} on {address}:{PORT}', flush=True)
-    http.server.ThreadingHTTPServer((address, PORT), functools.partial(Handler, directory=ROOT)).serve_forever()
+    PreviewServer((address, PORT), functools.partial(Handler, directory=ROOT)).serve_forever()
