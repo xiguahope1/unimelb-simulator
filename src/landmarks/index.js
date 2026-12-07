@@ -67,6 +67,10 @@ function markGlass(mesh) {
 
 export function buildLandmarks(records, heightAt) {
   const material = solidMaterial(), group = new THREE.Group(), built = [];
+  // Keep near-flush cladding, glass and trim in front of the surveyed wall.
+  material.polygonOffset = true;
+  material.polygonOffsetFactor = -1;
+  material.polygonOffsetUnits = -2;
   material.defines = { GLOW: '' };
   for (const rec of records) {
     const build = LANDMARKS[rec.id] || facadeFor(rec);
