@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Inter:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="src/interface.css?v=11">
+<link rel="stylesheet" href="src/interface.css?v=13">
 <script defer src="/_vercel/insights/script.js"></script>
 </head>
 <body>
@@ -47,6 +47,11 @@
   <button id="walk-end" type="button" aria-label="End campus walk">End walk</button>
 </aside>
 
+<div class="hud tram-controls">
+  <button id="tram-action" type="button" hidden>Board tram</button>
+  <span id="tram-status" role="status"></span>
+</div>
+
 <div id="hint" class="hud"><kbd>WASD</kbd> walk <kbd>Shift</kbd> sprint <kbd>Space</kbd> jump <kbd>B</kbd> bike <kbd>T</kbd> time of day <kbd>Esc</kbd> mouse</div>
 <div class="map-credits">
   <a id="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
@@ -76,6 +81,6 @@
     if (status.textContent === 'Loading the campus') status.textContent = 'Campus files are taking longer than expected. Try reloading.';
   }, 12000);
 </script>
-<script type="module" src="src/main.js?v=12"></script>
+<script type="module" src="src/main.js?v=13"></script>
 </body>
 </html>
