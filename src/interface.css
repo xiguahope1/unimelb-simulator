@@ -127,3 +127,15 @@ body:has(#loading:not(.done)) .map-credits { z-index: 1; }
 #tram-action { background: #21382f; border-color: #d0bf85; }
 #tram-action[hidden], #tram-status:empty { display: none; }
 #tram-status { padding: 4px 8px; border-radius: 7px; background: #17251eee; font-size: .76rem; }
+
+.character-options {
+  top: 64px; right: 18px; width: min(234px, 43vw); max-height: calc(100dvh - 105px);
+  overflow-y: auto; padding: 12px; border: 1px solid var(--line); border-radius: 14px;
+  background: #17251ef5; box-shadow: 0 8px 24px #0005;
+}
+.character-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.character-heading h2 { margin: 0; font: 600 1rem var(--sans); }
+.character-options label { display: grid; gap: 3px; margin: 8px 0; font-size: .72rem; }
+.character-options select { width: 100%; max-width: none; border-radius: 7px; }
+.character-options button { min-height: 29px; letter-spacing: 0; }
+@media (max-width: 700px) { .character-options { top: 76px; right: 10px; max-height: calc(100dvh - 226px); } }
