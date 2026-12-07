@@ -8,7 +8,7 @@ from urllib.parse import urlencode
 from urllib.request import urlopen
 
 from shapely import make_valid, set_precision, transform
-from shapely.geometry import Polygon, box, shape
+from shapely.geometry import LineString, Polygon, box, shape
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 from shapely.strtree import STRtree
@@ -133,6 +133,22 @@ def build_exterior_shells(data):
         rings = [list(zip(r[::2], r[1::2])) for r in record['rings']]
         return set_precision(make_valid(Polygon(rings[0], rings[1:])), 0.01)
 
+    # Gate 10 passes under the John Medley Building's upper floors.
+    for record in data['buildings']:
+        if record['id'] != 'city-26130-0' or record['survey'][2] >= 5.3:
+            continue
+        x, z, low = record['survey']
+        passage = LineString([(-31.1, 127), (-26.2, 92.4)]).buffer(2.6)
+        piers = list(polygons(footprint(record).difference(passage)))
+        ceiling = 5.3
+        for index, pier in enumerate(piers):
+            data['buildings'].append(dict(record, id=f"{record['id']}-gate-pier-{index}",
+                                          rings=encode(pier), h=round(ceiling - low, 2),
+                                          survey=[x, z, low]))
+        record['h'] = round(record['h'] + low - ceiling, 2)
+        record['survey'][2] = ceiling
+        break
+
     groups = defaultdict(list)
     for record in data['buildings']:
         if 'survey' in record:
@@ -143,7 +159,7 @@ def build_exterior_shells(data):
     for group in groups.values():
         for record, poly in sorted(group, key=lambda pair: pair[0]['survey'][2]):
             low = record['survey'][2]
-            if not 0.6 <= low <= 5 or poly.area < 60:
+            if not 0.6 <= low <= 5 or poly.area < 60 or '-gate-pier-' in record['id']:
                 continue
             supports = [(other['survey'][2] + other['h'], outline)
                         for other, outline in group if other is not record and other['survey'][2] < low]
@@ -199,7 +215,7 @@ def build_exterior_shells(data):
                                    h=round(high - low, 2), survey=[*donor['survey'][:2], low],
                                    rings=encode(poly), caps=[encode(p) for p in polygons(roof) if p.area >= 0.02],
                                    soffits=[encode(p) for p in polygons(soffit) if p.area >= 0.02]))
-    data['buildingSurvey']['baseRepairs'] = repairs
+    data['buildingSurvey']['baseRepairs'] = data['buildingSurvey'].get('baseRepairs', 0) + repairs
     data['buildingShells'] = shells
 
 
