@@ -11,6 +11,7 @@ import { paintGround } from './ground.js';
 import { buildBuildings } from './buildings.js?v=5';
 import { buildTrees } from './trees.js?v=6';
 import { buildStreets } from './streets.js';
+import { buildStreetLife } from './street-life.js';
 import { buildTrams } from './trams.js?v=10';
 import { buildLawn } from './lawn.js';
 import { createSunlight } from './sunlight.js?v=5';
@@ -19,7 +20,7 @@ import { buildNight } from './night.js';
 import { createDaytime, PRESETS } from './daytime.js';
 import { createPost } from './post.js?v=8';
 import { createMinimap } from './minimap.js?v=9';
-import { createCampusWalk } from './campus-walk.js';
+import { createCampusWalk } from './campus-walk.js?v=12';
 import { createPlaceDirectory } from './places.js';
 import { createPlayer } from './player.js?v=9';
 import { installDebug } from './debug.js';
@@ -79,7 +80,7 @@ async function main() {
     ? fetch('data/parkville-places.json').then(res => res.ok ? res.json() : undefined).catch(() => undefined)
     : Promise.resolve();
   const route = name === 'parkville'
-    ? fetch('data/campus-walk.json').then(res => res.ok ? res.json() : []).catch(() => [])
+    ? fetch('data/campus-walk.json?v=12').then(res => res.ok ? res.json() : []).catch(() => [])
     : Promise.resolve([]);
   const data = await load(name);
   const credit = data.credits.find(c => c.includes('OpenStreetMap'));
@@ -190,7 +191,10 @@ async function main() {
       break;
     }
   }
-  const places = createPlaceDirectory(await directory);
+  const placeData = await directory;
+  const places = createPlaceDirectory(placeData);
+  const streetLife = buildStreetLife(data, placeData, field, buildings);
+  scene.add(streetLife.group);
   const walk = createCampusWalk(await route, {
     panel: $('walk'), target: $('walk-target'), distance: $('walk-distance'), end: $('walk-end'),
   });
@@ -276,6 +280,7 @@ async function main() {
     if (title) {
       introTime += dt;
       trams.update(dt);
+      streetLife.update(dt);
       // A tighter near plane improves depth precision in the aerial view.
       const angle = 2.2 + introTime * 0.025;
       camera.position.set(-40 + 210 * Math.sin(angle), 95, -10 + 210 * Math.cos(angle));
@@ -285,6 +290,7 @@ async function main() {
     } else {
       daytime.update(dt);
       trams.update(dt);
+      streetLife.update(dt);
       player.update(dt);
       if (fc) {
         camera.position.set(...fc.pos);
@@ -305,7 +311,7 @@ async function main() {
     post.render(scene, camera, U.uNight.value, title ? 0.45 : 1);
   };
   sunlight.capture(intro ? titleFocus : player.pos);
-  const info = { name, buildings: buildings.stats, landmarks: landmarks.stats, trees: trees.stats, streets: streets.stats };
+  const info = { name, buildings: buildings.stats, landmarks: landmarks.stats, trees: trees.stats, streets: streets.stats, streetLife: streetLife.stats };
   installDebug({ renderer, frame, player, heightAt, info });
   Object.assign(window.toolkit, { daytime, scene, camera, THREE });
   console.info('toolkit: built', info);

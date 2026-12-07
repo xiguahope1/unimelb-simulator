@@ -1,4 +1,4 @@
-// The ordered paths run along the public approaches to Peter Hall, David Caro and Old Quad.
+// Checkpoints follow public paths from Swanston Street to University Oval.
 export function createCampusWalk(legs, { panel, target, distance, end }) {
   let active = -1;
 
@@ -9,7 +9,7 @@ export function createCampusWalk(legs, { panel, target, distance, end }) {
 
   function showLeg() {
     target.textContent = legs[active].name;
-    distance.textContent = '';
+    distance.textContent = `Stop ${active + 1} of ${legs.length}`;
   }
 
   function start() {
@@ -26,12 +26,12 @@ export function createCampusWalk(legs, { panel, target, distance, end }) {
     if (metres <= 9) {
       active++;
       if (active === legs.length) {
-        target.textContent = 'Old Quadrangle reached';
+        target.textContent = 'Campus walk complete';
         distance.textContent = '';
       } else showLeg();
       return;
     }
-    const label = `${Math.ceil(metres / 5) * 5} m away`;
+    const label = `Stop ${active + 1} of ${legs.length} · ${Math.ceil(metres / 5) * 5} m away`;
     if (distance.textContent !== label) distance.textContent = label;
   }
 
